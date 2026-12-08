@@ -110,13 +110,14 @@ public final class Servizio extends Service {
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic entrata, uscita;
     private int mtu = 23, proveIscrizione, proveScrittura, generazione;
-    private boolean pronto, scrivendo;
+    private boolean pronto, scrivendo, veloce;
     private final ArrayDeque<byte[]> coda = new ArrayDeque<>();
     private final Pacchetti arrivo = new Pacchetti();
     // Niente lambda: l'android.jar usato per compilare senza Gradle non ha LambdaMetafactory.
     private final Runnable rCollega = new Runnable() { @Override public void run() { collega(); } };
     private final Runnable rIscriviti = new Runnable() { @Override public void run() { iscriviti(); } };
     private final Runnable rManda = new Runnable() { @Override public void run() { mandaProssimo(); } };
+    private final Runnable rLento = new Runnable() { @Override public void run() { lento(); } };
     private final ExecutorService lavoro = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock sveglia;
 
@@ -289,6 +290,8 @@ public final class Servizio extends Service {
         generazione++;
         pronto = false;
         scrivendo = false;
+        veloce = false;
+        h.removeCallbacks(rLento);
         entrata = uscita = null;
         coda.clear();
         arrivo.azzera();
@@ -374,6 +377,9 @@ public final class Servizio extends Service {
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 pronto = true;
                 imposta("pronto");
+                // 2M raddoppia la velocita' dove orologio e telefono la reggono; a riposo collegamento lento per la batteria.
+                g.setPreferredPhy(BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_OPTION_NO_PREFERRED);
+                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER);
                 scrivi("collegato all'orologio (MTU " + mtu + ")");
                 ricordaSeAbbinato(g.getDevice());
                 mandaProssimo();
@@ -426,6 +432,23 @@ public final class Servizio extends Service {
         if (!ok && ++proveIscrizione < PROVE_ISCRIZIONE) h.postDelayed(rIscriviti, 2000);
     }
 
+    // ---- velocita' del collegamento --------------------------------------------------------------------
+    // A riposo l'intervallo e' lungo (100-125 ms, poca batteria); appena passano dati si chiede quello corto (11-15 ms):
+    // con l'intervallo di riposo un audio di 5 secondi impiegava decine di secondi. Si torna lenti dopo 2 s di silenzio.
+    private void veloce() {
+        if (gatt == null || !pronto) return;
+        if (!veloce) veloce = gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+        h.removeCallbacks(rLento);
+        h.postDelayed(rLento, 2000);
+    }
+
+    private void lento() {
+        if (gatt == null || !veloce) return;
+        if (!coda.isEmpty()) { h.postDelayed(rLento, 2000); return; }
+        if (gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER)) veloce = false;
+        else h.postDelayed(rLento, 2000);
+    }
+
     // ---- messaggi -------------------------------------------------------------------------------------
     private void manda(byte[] msg) {
         coda.addAll(Pacchetti.dividi(msg, mtu));
@@ -436,11 +459,13 @@ public final class Servizio extends Service {
     private void mandaProssimo() {
         if (scrivendo || coda.isEmpty() || !pronto || gatt == null || entrata == null) return;
         byte[] p = coda.peek();
+        veloce();
+        // Senza risposta: piu' pacchetti per intervallo. Android richiama onCharacteristicWrite quando ne accetta un altro.
         boolean ok;
         if (Build.VERSION.SDK_INT >= 33) {
-            ok = gatt.writeCharacteristic(entrata, p, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0;
+            ok = gatt.writeCharacteristic(entrata, p, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0;
         } else {
-            entrata.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            entrata.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
             entrata.setValue(p);
             ok = gatt.writeCharacteristic(entrata);
         }
@@ -456,6 +481,7 @@ public final class Servizio extends Service {
 
     // 'S', id, attendi, attesa_ms (4 byte), lb, base, lg, gettone, busta
     private void ricevuto(byte[] pacchetto) {
+        veloce();
         byte[] m = arrivo.arriva(pacchetto);
         if (m == null) return;
         if (m.length < 9 || m[0] != 'S') { scrivi("messaggio sconosciuto dall'orologio"); return; }
