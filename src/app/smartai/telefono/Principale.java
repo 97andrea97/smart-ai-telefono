@@ -12,6 +12,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -39,7 +40,7 @@ public final class Principale extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int m = (int) (16 * getResources().getDisplayMetrics().density);
+        final int m = (int) (16 * getResources().getDisplayMetrics().density);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(m, m, m, m);
@@ -91,6 +92,15 @@ public final class Principale extends Activity {
         s.addView(registro);
         l.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
+        // Da Android 15 la schermata va sotto la barra di stato: il margine tiene conto delle barre di sistema.
+        l.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets i) {
+                v.setPadding(m + i.getSystemWindowInsetLeft(), m + i.getSystemWindowInsetTop(),
+                        m + i.getSystemWindowInsetRight(), m + i.getSystemWindowInsetBottom());
+                return i;
+            }
+        });
         setContentView(l);
     }
 

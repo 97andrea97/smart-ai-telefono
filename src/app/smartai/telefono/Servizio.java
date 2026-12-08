@@ -186,6 +186,7 @@ public final class Servizio extends Service {
     private void imposta(String s) {
         if (s.equals(stato)) return;
         stato = s;
+        scrivi(s);
         if (vivo) getSystemService(NotificationManager.class).notify(NOTIFICA, notifica(s));
     }
 
