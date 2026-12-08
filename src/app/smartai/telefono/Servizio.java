@@ -74,6 +74,39 @@ public final class Servizio extends Service {
         Log.i("smartai", riga);
     }
 
+    // Scatola nera: un errore non gestito si salva prima che Android chiuda l'app, e al giro dopo finisce nel registro.
+    // Serve perche' senza cavo e adb non c'e' altro modo di leggere la causa di "smart-ai telefono si e' interrotta".
+    static void scatolaNera(final Context c) {
+        final Context app = c.getApplicationContext();
+        final Thread.UncaughtExceptionHandler prima = Thread.getDefaultUncaughtExceptionHandler();
+        if (prima instanceof ScatolaNera) return;
+        Thread.setDefaultUncaughtExceptionHandler(new ScatolaNera(app, prima));
+        String e = preferenze(app).getString("ultimo_errore", null);
+        if (e != null) {
+            scrivi("ULTIMA CHIUSURA IMPROVVISA:
+" + e);
+            preferenze(app).edit().remove("ultimo_errore").apply();
+        }
+    }
+
+    private static final class ScatolaNera implements Thread.UncaughtExceptionHandler {
+        private final Context app;
+        private final Thread.UncaughtExceptionHandler prima;
+        ScatolaNera(Context app, Thread.UncaughtExceptionHandler prima) { this.app = app; this.prima = prima; }
+        @Override
+        public void uncaughtException(Thread t, Throwable e) {
+            try {
+                java.io.StringWriter w = new java.io.StringWriter();
+                e.printStackTrace(new java.io.PrintWriter(w));
+                String testo = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.ITALY).format(new Date()) + " filo " + t.getName() + "
+" + w;
+                if (testo.length() > 3000) testo = testo.substring(0, 3000);
+                preferenze(app).edit().putString("ultimo_errore", testo).commit();
+            } catch (Throwable ignorato) { }
+            if (prima != null) prima.uncaughtException(t, e);
+        }
+    }
+
     static String registro() {
         StringBuilder s = new StringBuilder();
         synchronized (REGISTRO) {
@@ -124,6 +157,7 @@ public final class Servizio extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        scatolaNera(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CANALE, "Ponte con l'orologio", NotificationManager.IMPORTANCE_LOW));
         try {
@@ -342,7 +376,8 @@ public final class Servizio extends Service {
                 imposta("collegato");
                 g.requestMtu(517);
             } else if (nuovo == BluetoothProfile.STATE_DISCONNECTED) {
-                if (pronto) scrivi("orologio scollegato");
+                // Il codice dice perche': 8 orologio lontano o spento, 19 chiuso dall'orologio, 22 chiuso dal telefono, 133 errore generico.
+                scrivi((pronto ? "orologio scollegato" : "collegamento non riuscito") + " (" + status + ")");
                 chiudi();
                 imposta("scollegato, riprovo");
                 h.postDelayed(rCollega, RICOLLEGA_MS);
@@ -500,12 +535,17 @@ public final class Servizio extends Service {
         manda(new byte[] {'K', id});
         final long inizio = System.currentTimeMillis();
         final int gen = generazione;
-        lavoro.execute(new Runnable() { @Override public void run() {
+        if (!vivo || lavoro.isShutdown()) return;
+        try { lavoro.execute(new Runnable() { @Override public void run() {
             long t0 = SystemClock.elapsedRealtime();
             sveglia.acquire(attesa + 60000);
             Ponte.Esito e;
             try {
                 e = Ponte.invia(base, gettone, busta, attendi, attesa, inizio);
+            } catch (RuntimeException x) {
+                // Un errore qui chiudeva l'intera app (il filo di lavoro non lo raccoglie nessuno): si scrive e si va avanti.
+                scrivi("ponte: errore " + x.getClass().getSimpleName());
+                return;
             } finally {
                 if (sveglia.isHeld()) sveglia.release();
             }
@@ -517,11 +557,12 @@ public final class Servizio extends Service {
             r[3] = (byte) (e.stato >> 8);
             System.arraycopy(e.corpo, 0, r, 4, e.corpo.length);
             final int stato = e.stato;
+            if (!vivo) return;
             h.post(new Runnable() { @Override public void run() {
                 if (gen != generazione || !pronto) { scrivi("risposta persa: collegamento cambiato"); return; }
                 manda(r);
                 scrivi("busta " + busta.length + " B, ponte " + stato + " in " + ms + " ms, risposta " + (r.length - 4) + " B");
             } });
-        } });
+        } }); } catch (java.util.concurrent.RejectedExecutionException x) { scrivi("servizio in chiusura: busta non inoltrata"); }
     }
 }

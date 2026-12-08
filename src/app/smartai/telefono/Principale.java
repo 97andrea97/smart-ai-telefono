@@ -40,6 +40,7 @@ public final class Principale extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Servizio.scatolaNera(this);
         final int m = (int) (16 * getResources().getDisplayMetrics().density);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
