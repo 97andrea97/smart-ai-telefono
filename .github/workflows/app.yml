@@ -1,9 +1,12 @@
 # Costruisce l'app Android e la mette in una release app-<commit>.
 # Parte SOLO dai push sul ramo main e a mano: nessun innesco da pull request. Il lavoro che compila ha solo permessi
-# di lettura e nessun segreto. Azioni a versione fissata per impronta: actions/checkout v7.0.1 e
+# di lettura e il solo segreto della firma. Azioni a versione fissata per impronta: actions/checkout v7.0.1 e
 # actions/upload-artifact v7.0.2, di GitHub (le stesse del firmware dell'orologio).
 # Attrezzi: SDK di Android gia' presente sull'immagine ubuntu-24.04 di GitHub (platforms;android-35, build-tools;35.0.0)
-# e Java 17; niente Gradle. La chiave di firma nasce a ogni costruzione: un aggiornamento chiede di disinstallare prima.
+# e Java 17; niente Gradle. Firma: la chiave fissa sta nel segreto FIRMA_APP_JKS (keystore in base64, password del
+# keystore "android": il segreto e' il file), cosi' un aggiornamento si installa sopra il precedente. Senza segreto si
+# firma con una chiave nuova (avviso nel registro) e l'aggiornamento chiede di disinstallare prima.
+# Il segreto passa solo al passo Compila, che parte solo da push su main o a mano.
 name: App telefono
 
 on:
@@ -25,6 +28,8 @@ jobs:
 
       - name: Compila
         shell: bash
+        env:
+          FIRMA_APP_JKS: ${{ secrets.FIRMA_APP_JKS }}
         run: |
           set -euo pipefail
           export PATH="$JAVA_HOME_17_X64/bin:$PATH"
@@ -32,8 +37,14 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || "$SDKM" --install "build-tools;35.0.0" > /dev/null
           test -f "$ANDROID_HOME/platforms/android-35/android.jar" || "$SDKM" --install "platforms;android-35" > /dev/null
-          keytool -genkeypair -keystore "$RUNNER_TEMP/chiave.jks" -storepass android -keypass android -alias app \
-            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=smart-ai telefono"
+          if [ -n "${FIRMA_APP_JKS:-}" ]; then
+            printf '%s' "$FIRMA_APP_JKS" | base64 -d > "$RUNNER_TEMP/chiave.jks"
+            echo "Firma: chiave fissa dal segreto FIRMA_APP_JKS"
+          else
+            echo "::warning::Segreto FIRMA_APP_JKS assente: chiave nuova, l'aggiornamento chiedera' di disinstallare"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/chiave.jks" -storepass android -keypass android -alias app \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=smart-ai telefono"
+          fi
           bash costruisci.sh "$GITHUB_RUN_NUMBER" "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/chiave.jks"
           cd fuori
           sha256sum smart-ai-telefono.apk | tee smart-ai-telefono.apk.sha256
