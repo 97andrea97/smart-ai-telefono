@@ -1,0 +1,126 @@
+package app.smartai.telefono;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Schermata unica: stato, registro e tre pulsanti. */
+public final class Principale extends Activity {
+    private TextView stato, registro;
+    private Button batteria;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable aggiorna = new Runnable() {
+        @Override
+        public void run() {
+            stato.setText("Stato: " + Servizio.stato);
+            registro.setText(Servizio.registro());
+            boolean libera = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+            batteria.setText(libera ? "Batteria senza limiti: si'" : "Batteria senza limiti");
+            h.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        int m = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(m, m, m, m);
+
+        TextView titolo = new TextView(this);
+        titolo.setTextSize(20);
+        String v = "";
+        try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignorato) { }
+        titolo.setText("smart-ai telefono " + v);
+        l.addView(titolo);
+
+        stato = new TextView(this);
+        stato.setTextSize(16);
+        stato.setPadding(0, m / 2, 0, m / 2);
+        l.addView(stato);
+
+        Button avvia = new Button(this);
+        avvia.setText("Avvia");
+        avvia.setOnClickListener(x -> {
+            Servizio.preferenze(this).edit().putBoolean("acceso", true).apply();
+            if (Servizio.permessi(this)) Servizio.avvia(this);
+            else requestPermissions(richiesti(), 1);
+        });
+        l.addView(avvia);
+
+        Button ferma = new Button(this);
+        ferma.setText("Ferma");
+        ferma.setOnClickListener(x -> {
+            Servizio.preferenze(this).edit().putBoolean("acceso", false).apply();
+            stopService(new Intent(this, Servizio.class));
+        });
+        l.addView(ferma);
+
+        batteria = new Button(this);
+        batteria.setOnClickListener(x -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+            } catch (RuntimeException e) {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+        });
+        l.addView(batteria);
+
+        registro = new TextView(this);
+        registro.setTextSize(12);
+        registro.setTypeface(android.graphics.Typeface.MONOSPACE);
+        registro.setPadding(0, m, 0, 0);
+        ScrollView s = new ScrollView(this);
+        s.addView(registro);
+        l.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        setContentView(l);
+    }
+
+    private static String[] richiesti() {
+        List<String> p = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 31) {
+            p.add(Manifest.permission.BLUETOOTH_SCAN);
+            p.add(Manifest.permission.BLUETOOTH_CONNECT);
+        } else {
+            p.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS);
+        return p.toArray(new String[0]);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int codice, String[] permessi, int[] esiti) {
+        if (Servizio.permessi(this)) Servizio.avvia(this);
+        else Servizio.scrivi("permessi Bluetooth negati: senza, l'app non trova l'orologio");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (Servizio.preferenze(this).getBoolean("acceso", false) && Servizio.permessi(this)) Servizio.avvia(this);
+        h.post(aggiorna);
+    }
+
+    @Override
+    protected void onPause() {
+        h.removeCallbacks(aggiorna);
+        super.onPause();
+    }
+}

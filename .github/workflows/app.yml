@@ -1,0 +1,69 @@
+# Costruisce l'app Android e la mette in una release app-<commit>.
+# Parte SOLO dai push sul ramo main e a mano: nessun innesco da pull request. Il lavoro che compila ha solo permessi
+# di lettura e nessun segreto. Azioni a versione fissata per impronta: actions/checkout v7.0.1 e
+# actions/upload-artifact v7.0.2, di GitHub (le stesse del firmware dell'orologio).
+# Attrezzi: SDK di Android gia' presente sull'immagine ubuntu-24.04 di GitHub (platforms;android-35, build-tools;35.0.0)
+# e Java 17; niente Gradle. La chiave di firma nasce a ogni costruzione: un aggiornamento chiede di disinstallare prima.
+name: App telefono
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compila:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compila
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          java -version
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || "$SDKM" --install "build-tools;35.0.0" > /dev/null
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar" || "$SDKM" --install "platforms;android-35" > /dev/null
+          keytool -genkeypair -keystore "$RUNNER_TEMP/chiave.jks" -storepass android -keypass android -alias app \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=smart-ai telefono"
+          bash costruisci.sh "$GITHUB_RUN_NUMBER" "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/chiave.jks"
+          cd fuori
+          sha256sum smart-ai-telefono.apk | tee smart-ai-telefono.apk.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-telefono
+          path: |
+            fuori/smart-ai-telefono.apk
+            fuori/smart-ai-telefono.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  pubblica:
+    needs: compila
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Release app-<commit> con l'apk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n app-telefono -D uscita
+          ls -l uscita
+          gh release create "app-${GITHUB_SHA:0:7}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "App ${GITHUB_SHA:0:7}" --notes "Compilata da $GITHUB_SHA." \
+            uscita/smart-ai-telefono.apk uscita/smart-ai-telefono.apk.sha256
