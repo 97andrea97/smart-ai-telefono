@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -57,29 +58,29 @@ public final class Principale extends Activity {
 
         Button avvia = new Button(this);
         avvia.setText("Avvia");
-        avvia.setOnClickListener(x -> {
-            Servizio.preferenze(this).edit().putBoolean("acceso", true).apply();
-            if (Servizio.permessi(this)) Servizio.avvia(this);
+        avvia.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            Servizio.preferenze(Principale.this).edit().putBoolean("acceso", true).apply();
+            if (Servizio.permessi(Principale.this)) Servizio.avvia(Principale.this);
             else requestPermissions(richiesti(), 1);
-        });
+        } });
         l.addView(avvia);
 
         Button ferma = new Button(this);
         ferma.setText("Ferma");
-        ferma.setOnClickListener(x -> {
-            Servizio.preferenze(this).edit().putBoolean("acceso", false).apply();
-            stopService(new Intent(this, Servizio.class));
-        });
+        ferma.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            Servizio.preferenze(Principale.this).edit().putBoolean("acceso", false).apply();
+            stopService(new Intent(Principale.this, Servizio.class));
+        } });
         l.addView(ferma);
 
         batteria = new Button(this);
-        batteria.setOnClickListener(x -> {
+        batteria.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
             try {
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
             } catch (RuntimeException e) {
                 startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
             }
-        });
+        } });
         l.addView(batteria);
 
         registro = new TextView(this);
@@ -114,7 +115,7 @@ public final class Principale extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (Servizio.preferenze(this).getBoolean("acceso", false) && Servizio.permessi(this)) Servizio.avvia(this);
+        if (Servizio.preferenze(Principale.this).getBoolean("acceso", false) && Servizio.permessi(this)) Servizio.avvia(this);
         h.post(aggiorna);
     }
 

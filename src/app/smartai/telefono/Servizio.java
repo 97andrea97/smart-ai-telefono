@@ -113,6 +113,10 @@ public final class Servizio extends Service {
     private boolean pronto, scrivendo;
     private final ArrayDeque<byte[]> coda = new ArrayDeque<>();
     private final Pacchetti arrivo = new Pacchetti();
+    // Niente lambda: l'android.jar usato per compilare senza Gradle non ha LambdaMetafactory.
+    private final Runnable rCollega = new Runnable() { @Override public void run() { collega(); } };
+    private final Runnable rIscriviti = new Runnable() { @Override public void run() { iscriviti(); } };
+    private final Runnable rManda = new Runnable() { @Override public void run() { mandaProssimo(); } };
     private final ExecutorService lavoro = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock sveglia;
 
@@ -147,7 +151,7 @@ public final class Servizio extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (vivo) h.post(this::collega);
+        if (vivo) h.post(rCollega);
         return START_STICKY;
     }
 
@@ -156,7 +160,7 @@ public final class Servizio extends Service {
         if (vivo) {
             vivo = false;
             unregisterReceiver(eventi);
-            h.post(() -> { fermaRicerca(); chiudi(); filo.quitSafely(); });
+            h.post(new Runnable() { @Override public void run() { fermaRicerca(); chiudi(); filo.quitSafely(); } });
             lavoro.shutdownNow();
             if (sveglia.isHeld()) sveglia.release();
         }
@@ -220,11 +224,14 @@ public final class Servizio extends Service {
         h.postDelayed(scadenzaRicerca, RICERCA_MS);
     }
 
-    private final Runnable scadenzaRicerca = () -> {
-        fermaRicerca();
-        if (gatt == null) {
-            imposta("orologio non trovato, riprovo fra un minuto");
-            h.postDelayed(this::collega, PAUSA_RICERCA_MS);
+    private final Runnable scadenzaRicerca = new Runnable() {
+        @Override
+        public void run() {
+            fermaRicerca();
+            if (gatt == null) {
+                imposta("orologio non trovato, riprovo fra un minuto");
+                h.postDelayed(rCollega, PAUSA_RICERCA_MS);
+            }
         }
     };
 
@@ -239,18 +246,21 @@ public final class Servizio extends Service {
 
     private final ScanCallback trovato = new ScanCallback() {
         @Override
-        public void onScanResult(int tipo, ScanResult r) {
-            h.post(() -> {
-                if (!cercando || gatt != null) return;
-                fermaRicerca();
-                scrivi("orologio trovato");
-                apri(r.getDevice(), false);
+        public void onScanResult(int tipo, final ScanResult r) {
+            h.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!cercando || gatt != null) return;
+                    fermaRicerca();
+                    scrivi("orologio trovato");
+                    apri(r.getDevice(), false);
+                }
             });
         }
 
         @Override
-        public void onScanFailed(int codice) {
-            h.post(() -> { cercando = false; scrivi("ricerca fallita (" + codice + ")"); });
+        public void onScanFailed(final int codice) {
+            h.post(new Runnable() { @Override public void run() { cercando = false; scrivi("ricerca fallita (" + codice + ")"); } });
         }
     };
 
@@ -262,7 +272,7 @@ public final class Servizio extends Service {
             imposta("mancano i permessi");
             return;
         }
-        if (gatt == null) h.postDelayed(this::collega, RICOLLEGA_MS);
+        if (gatt == null) h.postDelayed(rCollega, RICOLLEGA_MS);
     }
 
     private void chiudi() {
@@ -331,7 +341,7 @@ public final class Servizio extends Service {
                 if (pronto) scrivi("orologio scollegato");
                 chiudi();
                 imposta("scollegato, riprovo");
-                h.postDelayed(Servizio.this::collega, RICOLLEGA_MS);
+                h.postDelayed(rCollega, RICOLLEGA_MS);
             }
         }
 
@@ -368,7 +378,7 @@ public final class Servizio extends Service {
                 mandaProssimo();
             } else if (++proveIscrizione < PROVE_ISCRIZIONE) {
                 // Di solito l'abbinamento non e' ancora finito: si riprova.
-                h.postDelayed(Servizio.this::iscriviti, 2000);
+                h.postDelayed(rIscriviti, 2000);
             } else {
                 scrivi("iscrizione rifiutata (" + status + ")");
                 g.disconnect();
@@ -412,7 +422,7 @@ public final class Servizio extends Service {
             d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
             ok = gatt.writeDescriptor(d);
         }
-        if (!ok && ++proveIscrizione < PROVE_ISCRIZIONE) h.postDelayed(this::iscriviti, 2000);
+        if (!ok && ++proveIscrizione < PROVE_ISCRIZIONE) h.postDelayed(rIscriviti, 2000);
     }
 
     // ---- messaggi -------------------------------------------------------------------------------------
@@ -435,7 +445,7 @@ public final class Servizio extends Service {
         }
         if (ok) { scrivendo = true; proveScrittura = 0; return; }
         // Pila del Bluetooth occupata: si riprova fra poco.
-        if (++proveScrittura < PROVE_SCRITTURA) h.postDelayed(this::mandaProssimo, 20);
+        if (++proveScrittura < PROVE_SCRITTURA) h.postDelayed(rManda, 20);
         else { scrivi("scrittura impossibile, messaggio perso"); coda.clear(); proveScrittura = 0; }
     }
 
@@ -463,7 +473,7 @@ public final class Servizio extends Service {
         manda(new byte[] {'K', id});
         final long inizio = System.currentTimeMillis();
         final int gen = generazione;
-        lavoro.execute(() -> {
+        lavoro.execute(new Runnable() { @Override public void run() {
             long t0 = SystemClock.elapsedRealtime();
             sveglia.acquire(attesa + 60000);
             Ponte.Esito e;
@@ -480,11 +490,11 @@ public final class Servizio extends Service {
             r[3] = (byte) (e.stato >> 8);
             System.arraycopy(e.corpo, 0, r, 4, e.corpo.length);
             final int stato = e.stato;
-            h.post(() -> {
+            h.post(new Runnable() { @Override public void run() {
                 if (gen != generazione || !pronto) { scrivi("risposta persa: collegamento cambiato"); return; }
                 manda(r);
                 scrivi("busta " + busta.length + " B, ponte " + stato + " in " + ms + " ms, risposta " + (r.length - 4) + " B");
-            });
-        });
+            } });
+        } });
     }
 }
