@@ -415,6 +415,7 @@ public final class Servizio extends Service {
                 g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER);
                 scrivi("collegato all'orologio (MTU " + mtu + ")");
                 ricordaSeAbbinato(g.getDevice());
+                mandaOra();
                 mandaProssimo();
             } else if (++proveIscrizione < PROVE_ISCRIZIONE) {
                 // Di solito l'abbinamento non e' ancora finito: si riprova.
@@ -483,6 +484,15 @@ public final class Servizio extends Service {
     }
 
     // ---- messaggi -------------------------------------------------------------------------------------
+    // 'T' + secondi dal 1970 (u32 little endian): l'orologio rimette l'ora a ogni collegamento, senza internet ne' PC.
+    private void mandaOra() {
+        long s = System.currentTimeMillis() / 1000;
+        byte[] m = new byte[5];
+        m[0] = 'T';
+        for (int k = 0; k < 4; k++) m[1 + k] = (byte) (s >>> (8 * k));
+        manda(m);
+    }
+
     private void manda(byte[] msg) {
         coda.addAll(Pacchetti.dividi(msg, mtu));
         mandaProssimo();
