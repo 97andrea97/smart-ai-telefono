@@ -83,8 +83,7 @@ public final class Servizio extends Service {
         Thread.setDefaultUncaughtExceptionHandler(new ScatolaNera(app, prima));
         String e = preferenze(app).getString("ultimo_errore", null);
         if (e != null) {
-            scrivi("ULTIMA CHIUSURA IMPROVVISA:
-" + e);
+            scrivi("ULTIMA CHIUSURA IMPROVVISA:\n" + e);
             preferenze(app).edit().remove("ultimo_errore").apply();
         }
     }
@@ -98,8 +97,7 @@ public final class Servizio extends Service {
             try {
                 java.io.StringWriter w = new java.io.StringWriter();
                 e.printStackTrace(new java.io.PrintWriter(w));
-                String testo = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.ITALY).format(new Date()) + " filo " + t.getName() + "
-" + w;
+                String testo = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.ITALY).format(new Date()) + " filo " + t.getName() + "\n" + w;
                 if (testo.length() > 3000) testo = testo.substring(0, 3000);
                 preferenze(app).edit().putString("ultimo_errore", testo).commit();
             } catch (Throwable ignorato) { }
@@ -539,24 +537,29 @@ public final class Servizio extends Service {
         try { lavoro.execute(new Runnable() { @Override public void run() {
             long t0 = SystemClock.elapsedRealtime();
             sveglia.acquire(attesa + 60000);
-            Ponte.Esito e;
+            int st;
+            byte[] corpo;
             try {
-                e = Ponte.invia(base, gettone, busta, attendi, attesa, inizio);
-            } catch (RuntimeException x) {
-                // Un errore qui chiudeva l'intera app (il filo di lavoro non lo raccoglie nessuno): si scrive e si va avanti.
+                Ponte.Esito e = Ponte.invia(base, gettone, busta, attendi, attesa, inizio);
+                st = e.stato;
+                corpo = e.corpo;
+            } catch (Throwable x) {
+                // Un errore qui chiudeva l'intera app (il filo di lavoro non lo raccoglie nessuno). Ora si scrive e
+                // l'orologio riceve comunque una risposta (errore dopo l'invio), invece di aspettare fino al suo tetto.
                 scrivi("ponte: errore " + x.getClass().getSimpleName());
-                return;
+                st = Ponte.ERRORE_DOPO;
+                corpo = new byte[0];
             } finally {
                 if (sveglia.isHeld()) sveglia.release();
             }
             final long ms = SystemClock.elapsedRealtime() - t0;
-            final byte[] r = new byte[4 + e.corpo.length];
+            final byte[] r = new byte[4 + corpo.length];
             r[0] = 'R';
             r[1] = id;
-            r[2] = (byte) e.stato;
-            r[3] = (byte) (e.stato >> 8);
-            System.arraycopy(e.corpo, 0, r, 4, e.corpo.length);
-            final int stato = e.stato;
+            r[2] = (byte) st;
+            r[3] = (byte) (st >> 8);
+            System.arraycopy(corpo, 0, r, 4, corpo.length);
+            final int stato = st;
             if (!vivo) return;
             h.post(new Runnable() { @Override public void run() {
                 if (gen != generazione || !pronto) { scrivi("risposta persa: collegamento cambiato"); return; }
