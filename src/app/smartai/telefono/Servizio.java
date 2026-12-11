@@ -505,12 +505,20 @@ public final class Servizio extends Service {
         veloce();
         // Senza risposta: piu' pacchetti per intervallo. Android richiama onCharacteristicWrite quando ne accetta un altro.
         boolean ok;
-        if (Build.VERSION.SDK_INT >= 33) {
-            ok = gatt.writeCharacteristic(entrata, p, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0;
-        } else {
-            entrata.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
-            entrata.setValue(p);
-            ok = gatt.writeCharacteristic(entrata);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                ok = gatt.writeCharacteristic(entrata, p, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0;
+            } else {
+                entrata.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+                entrata.setValue(p);
+                ok = gatt.writeCharacteristic(entrata);
+            }
+        } catch (RuntimeException x) {
+            // Un pacchetto rifiutato da Android chiudeva l'intera app: ora si perde solo il messaggio e si dice perche'.
+            scrivi("scrittura rifiutata (" + x.getClass().getSimpleName() + "), messaggio perso");
+            coda.clear();
+            proveScrittura = 0;
+            return;
         }
         if (ok) { scrivendo = true; proveScrittura = 0; return; }
         // Pila del Bluetooth occupata: si riprova fra poco.

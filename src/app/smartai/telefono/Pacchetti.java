@@ -11,6 +11,7 @@ final class Pacchetti {
     static final int PRIMO = 0x01;
     static final int ULTIMO = 0x02;
     private static final int MASSIMO = 64 * 1024;   // il messaggio piu' grande dell'orologio sta sotto i 5 KB
+    static final int MASSIMO_VALORE = 512;          // valore massimo di un attributo Bluetooth (specifica, e Android lo controlla)
 
     private byte[] buf;
     private int ricevuti;
@@ -44,7 +45,9 @@ final class Pacchetti {
 
     /** Divide un messaggio in pacchetti per la MTU concordata. */
     static List<byte[]> dividi(byte[] msg, int mtu) {
-        int carico = Math.max(mtu, 23) - 3;
+        // Con la MTU di 517 il carico sarebbe 514, ma Android rifiuta un valore oltre i 512 byte del Bluetooth
+        // (IllegalArgumentException in writeCharacteristic, l'app si chiudeva: 11/12/2026).
+        int carico = Math.min(Math.max(mtu, 23) - 3, MASSIMO_VALORE);
         List<byte[]> out = new ArrayList<>();
         int fatto = 0;
         boolean primo = true;
