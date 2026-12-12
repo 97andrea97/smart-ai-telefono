@@ -46,8 +46,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Ponte Bluetooth fra l'orologio e la rete. Cerca l'orologio (servizio f590f63f-...), si abbina col codice a sei cifre
- * che compare sull'orologio, riceve le buste e le porta al ponte (Ponte.java), poi rimanda la risposta.
+ * Ponte Bluetooth fra l'orologio e la rete. Cerca l'orologio (servizio f590f63f-...), si abbina una volta senza codice
+ * (poi Android lo ricollega da solo), riceve le buste e le porta al ponte (Ponte.java), poi rimanda la risposta.
  * Tutto il Bluetooth gira su un solo filo (`h`): nessun blocco serve.
  */
 public final class Servizio extends Service {
@@ -359,8 +359,8 @@ public final class Servizio extends Service {
                 if (d == null || gatt == null || !d.equals(gatt.getDevice())) return;
                 int s = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1);
                 if (s == BluetoothDevice.BOND_BONDED) ricordaSeAbbinato(d);
-                else if (s == BluetoothDevice.BOND_BONDING) imposta("abbinamento: scrivi il codice dell'orologio");
-                else if (s == BluetoothDevice.BOND_NONE) scrivi("abbinamento non riuscito");
+                else if (s == BluetoothDevice.BOND_BONDING) imposta("abbinamento: tocca Abbina, nessun codice");
+                else if (s == BluetoothDevice.BOND_NONE) scrivi("abbinamento non riuscito: dimentica l'orologio nel Bluetooth e premi Avvia");
             }
         }
     };
