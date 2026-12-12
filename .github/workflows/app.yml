@@ -38,8 +38,9 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || "$SDKM" --install "build-tools;35.0.0" > /dev/null
           test -f "$ANDROID_HOME/platforms/android-35/android.jar" || "$SDKM" --install "platforms;android-35" > /dev/null
           if [ -n "${FIRMA_APP_JKS:-}" ]; then
-            # Il segreto caricato da PowerShell puo' finire con un a capo: si tolgono gli spazi prima di decodificare.
-            printf '%s' "$FIRMA_APP_JKS" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/chiave.jks"
+            # Il segreto caricato da PowerShell 5.1 comincia col segno UTF-8 e finisce con un a capo:
+            # si tiene solo l'alfabeto base64 prima di decodificare.
+            printf '%s' "$FIRMA_APP_JKS" | LC_ALL=C tr -cd 'A-Za-z0-9+/=' | base64 -d > "$RUNNER_TEMP/chiave.jks"
             keytool -list -keystore "$RUNNER_TEMP/chiave.jks" -storepass android -alias app > /dev/null
             echo "Firma: chiave fissa dal segreto FIRMA_APP_JKS"
           else
