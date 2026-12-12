@@ -142,6 +142,11 @@ public final class Servizio extends Service {
     private BluetoothGattCharacteristic entrata, uscita;
     private int mtu = 23, proveIscrizione, proveScrittura, generazione;
     private boolean pronto, scrivendo, veloce;
+    // iscritto: notifiche accese ma abbinamento non ancora finito. fermo: abbinamento fallito, niente ricollegamenti
+    // finche' Andrea non riapre l'app (ogni tentativo farebbe comparire un'altra richiesta di abbinamento).
+    private boolean iscritto, fermo;
+    private BluetoothDevice ultimo;
+    private static final int ATTESA_ABBINAMENTO_MS = 60000;
     private final ArrayDeque<byte[]> coda = new ArrayDeque<>();
     private final Pacchetti arrivo = new Pacchetti();
     // Niente lambda: l'android.jar usato per compilare senza Gradle non ha LambdaMetafactory.
@@ -149,6 +154,10 @@ public final class Servizio extends Service {
     private final Runnable rIscriviti = new Runnable() { @Override public void run() { iscriviti(); } };
     private final Runnable rManda = new Runnable() { @Override public void run() { mandaProssimo(); } };
     private final Runnable rLento = new Runnable() { @Override public void run() { lento(); } };
+    private final Runnable rRiparti = new Runnable() { @Override public void run() { fermo = false; collega(); } };
+    private final Runnable rAbbinamentoScaduto = new Runnable() {
+        @Override public void run() { abbandona("abbinamento non finito: apri l'app e tocca Abbina, nessun codice"); }
+    };
     private final ExecutorService lavoro = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock sveglia;
 
@@ -184,7 +193,7 @@ public final class Servizio extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (vivo) h.post(rCollega);
+        if (vivo) h.post(rRiparti);
         return START_STICKY;
     }
 
@@ -225,7 +234,7 @@ public final class Servizio extends Service {
 
     // ---- ricerca e collegamento -----------------------------------------------------------------------
     private void collega() {
-        if (!vivo || gatt != null || cercando) return;
+        if (!vivo || fermo || gatt != null || cercando) return;
         try {
             if (adattatore == null || !adattatore.isEnabled()) { imposta("Bluetooth spento"); return; }
             String indirizzo = preferenze(this).getString("indirizzo", null);
@@ -300,6 +309,7 @@ public final class Servizio extends Service {
 
     private void apri(BluetoothDevice d, boolean automatico) {
         generazione++;
+        ultimo = d;
         try {
             gatt = d.connectGatt(this, automatico, cb, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, h);
         } catch (SecurityException e) {
@@ -321,9 +331,11 @@ public final class Servizio extends Service {
     private void perso() {
         generazione++;
         pronto = false;
+        iscritto = false;
         scrivendo = false;
         veloce = false;
         h.removeCallbacks(rLento);
+        h.removeCallbacks(rAbbinamentoScaduto);
         entrata = uscita = null;
         coda.clear();
         arrivo.azzera();
@@ -338,6 +350,32 @@ public final class Servizio extends Service {
                 scrivi("orologio abbinato e ricordato");
             }
         } catch (SecurityException ignorato) { }
+    }
+
+    // Abbinamento non riuscito: si chiude e si aspetta che Andrea riapra l'app, invece di ricollegarsi in ciclo.
+    private void abbandona(String motivo) {
+        fermo = true;
+        chiudi();
+        imposta(motivo);
+    }
+
+    private static boolean abbinato(BluetoothDevice d) {
+        try { return d.getBondState() == BluetoothDevice.BOND_BONDED; } catch (SecurityException e) { return false; }
+    }
+
+    // "pronto" solo con l'orologio abbinato: senza, l'orologio rifiuta i messaggi (il collegamento non e' cifrato)
+    // anche se le notifiche sono accese, e l'app diceva "pronto" mentre l'orologio diceva "telefono non collegato".
+    private void diventaPronto(BluetoothGatt g) {
+        h.removeCallbacks(rAbbinamentoScaduto);
+        pronto = true;
+        imposta("pronto");
+        // 2M raddoppia la velocita' dove orologio e telefono la reggono; a riposo collegamento lento per la batteria.
+        g.setPreferredPhy(BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_OPTION_NO_PREFERRED);
+        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER);
+        scrivi("collegato all'orologio (MTU " + mtu + ")");
+        ricordaSeAbbinato(g.getDevice());
+        mandaOra();
+        mandaProssimo();
     }
 
     private final BroadcastReceiver eventi = new BroadcastReceiver() {
@@ -356,11 +394,22 @@ public final class Servizio extends Service {
                 }
             } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(i.getAction())) {
                 BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                if (d == null || gatt == null || !d.equals(gatt.getDevice())) return;
+                // Si confronta con l'ultimo orologio aperto, non con gatt: un rifiuto puo' arrivare a collegamento gia' chiuso.
+                if (d == null || ultimo == null || !d.equals(ultimo)) return;
                 int s = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1);
-                if (s == BluetoothDevice.BOND_BONDED) ricordaSeAbbinato(d);
-                else if (s == BluetoothDevice.BOND_BONDING) imposta("abbinamento: tocca Abbina, nessun codice");
-                else if (s == BluetoothDevice.BOND_NONE) scrivi("abbinamento non riuscito: dimentica l'orologio nel Bluetooth e premi Avvia");
+                if (s == BluetoothDevice.BOND_BONDED) {
+                    scrivi("abbinamento riuscito");
+                    if (gatt != null && iscritto && !pronto) diventaPronto(gatt);
+                    else ricordaSeAbbinato(d);
+                } else if (s == BluetoothDevice.BOND_BONDING) {
+                    // Da qui Android chiude da solo con BONDED o NONE: la nostra scadenza non serve piu'.
+                    h.removeCallbacks(rAbbinamentoScaduto);
+                    imposta("abbinamento: tocca Abbina, nessun codice");
+                } else if (s == BluetoothDevice.BOND_NONE) {
+                    // Il motivo e' un campo non pubblico di Android: serve solo a capire dal registro cosa e' successo.
+                    scrivi("abbinamento rifiutato (motivo " + i.getIntExtra("android.bluetooth.device.extra.REASON", -1) + ")");
+                    abbandona("abbinamento non riuscito: apri l'app e tocca Abbina, nessun codice");
+                }
             }
         }
     };
@@ -408,15 +457,16 @@ public final class Servizio extends Service {
         public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
             if (g != gatt) return;
             if (status == BluetoothGatt.GATT_SUCCESS) {
-                pronto = true;
-                imposta("pronto");
-                // 2M raddoppia la velocita' dove orologio e telefono la reggono; a riposo collegamento lento per la batteria.
-                g.setPreferredPhy(BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_OPTION_NO_PREFERRED);
-                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER);
-                scrivi("collegato all'orologio (MTU " + mtu + ")");
-                ricordaSeAbbinato(g.getDevice());
-                mandaOra();
-                mandaProssimo();
+                if (pronto) return;
+                BluetoothDevice dev = g.getDevice();
+                if (abbinato(dev)) { diventaPronto(g); return; }
+                // Notifiche accese ma orologio non abbinato: si chiede l'abbinamento (in primo piano Android mostra
+                // la finestra, altrimenti una notifica) e si diventa pronti quando arriva BOND_BONDED.
+                iscritto = true;
+                imposta("abbinamento: tocca Abbina, nessun codice");
+                try { if (dev.getBondState() == BluetoothDevice.BOND_NONE) dev.createBond(); } catch (SecurityException ignorato) { }
+                h.removeCallbacks(rAbbinamentoScaduto);
+                h.postDelayed(rAbbinamentoScaduto, ATTESA_ABBINAMENTO_MS);
             } else if (++proveIscrizione < PROVE_ISCRIZIONE) {
                 // Di solito l'abbinamento non e' ancora finito: si riprova.
                 h.postDelayed(rIscriviti, 2000);
