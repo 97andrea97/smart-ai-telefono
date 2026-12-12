@@ -20,6 +20,9 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Il processore resta sveglio mentre il telefono aspetta la risposta del ponte. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Tasto Aggiorna app: installa la versione nuova scaricata dalla release (Aggiorna.java). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:label="smart-ai telefono"
@@ -35,6 +38,8 @@
         </activity>
 
         <service android:name=".Servizio" android:exported="false" android:foregroundServiceType="connectedDevice" />
+
+        <receiver android:name=".Aggiorna" android:exported="false" />
 
         <receiver android:name=".Avvio" android:exported="true">
             <intent-filter>

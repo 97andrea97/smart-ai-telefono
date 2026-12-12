@@ -21,7 +21,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Schermata unica: stato, registro e tre pulsanti. */
+/** Schermata unica: stato, registro e quattro pulsanti. */
 public final class Principale extends Activity {
     private TextView stato, registro;
     private Button batteria;
@@ -84,6 +84,14 @@ public final class Principale extends Activity {
             }
         } });
         l.addView(batteria);
+
+        Button aggiorna = new Button(this);
+        aggiorna.setText("Aggiorna app");
+        aggiorna.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            Servizio.scrivi("cerco l'ultima versione...");
+            Aggiorna.avvia(Principale.this);
+        } });
+        l.addView(aggiorna);
 
         registro = new TextView(this);
         registro.setTextSize(12);
