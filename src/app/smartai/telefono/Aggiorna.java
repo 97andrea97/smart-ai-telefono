@@ -7,9 +7,6 @@ import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.os.Build;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -25,7 +22,10 @@ import java.security.MessageDigest;
  * l'app installa da sola (e' lei l'installatrice della versione presente). Il ricevitore riceve l'esito.
  */
 public final class Aggiorna extends BroadcastReceiver {
-    private static final String RELEASE = "https://api.github.com/repos/97andrea97/smart-ai-telefono/releases/latest";
+    // Pagine di github.com e non l'API: l'API senza accesso concede 60 richieste l'ora per indirizzo di casa, e un PC
+    // sulla stessa rete puo' consumarle (12/12/2026: "GitHub risponde 403"). L'ultima release si legge dal rimando.
+    private static final String RELEASE = "https://github.com/97andrea97/smart-ai-telefono/releases/latest";
+    private static final String SCARICA = "https://github.com/97andrea97/smart-ai-telefono/releases/download/";
     private static final String APK = "smart-ai-telefono.apk";
     static volatile boolean inCorso = false;
 
@@ -44,21 +44,13 @@ public final class Aggiorna extends BroadcastReceiver {
 
     private static void scarica(Context c) throws Exception {
         String mia = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
-        JSONObject r = new JSONObject(new String(leggi(RELEASE), "UTF-8"));
-        String tag = r.getString("tag_name");
+        String tag = ultimaRelease();
         if (tag.equals("app-" + mia)) {
             Servizio.scrivi("app gia' aggiornata (" + mia + ")");
             inCorso = false;
             return;
         }
-        String indApk = null, indSha = null;
-        JSONArray a = r.getJSONArray("assets");
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject f = a.getJSONObject(i);
-            if (APK.equals(f.getString("name"))) indApk = f.getString("browser_download_url");
-            if ((APK + ".sha256").equals(f.getString("name"))) indSha = f.getString("browser_download_url");
-        }
-        if (indApk == null || indSha == null) throw new Exception("la release " + tag + " non ha l'apk");
+        String indApk = SCARICA + tag + "/" + APK, indSha = indApk + ".sha256";
         String attesa = new String(leggi(indSha), "UTF-8").trim().split("\\s+")[0].toLowerCase();
         Servizio.scrivi("scarico " + tag + "...");
         byte[] apk = leggi(indApk);
@@ -87,6 +79,24 @@ public final class Aggiorna extends BroadcastReceiver {
             throw e;
         } finally {
             s.close();
+        }
+    }
+
+    /** Nome dell'ultima release (app-<commit>), letto dal rimando di .../releases/latest verso .../releases/tag/<nome>. */
+    private static String ultimaRelease() throws Exception {
+        HttpURLConnection k = (HttpURLConnection) new URL(RELEASE).openConnection();
+        k.setRequestProperty("User-Agent", "smart-ai-telefono");
+        k.setConnectTimeout(15000);
+        k.setReadTimeout(30000);
+        k.setInstanceFollowRedirects(false);
+        try {
+            int codice = k.getResponseCode();
+            String dove = k.getHeaderField("Location");
+            int i = dove == null ? -1 : dove.indexOf("/tag/");
+            if (codice / 100 != 3 || i < 0) throw new Exception("GitHub risponde " + codice + " senza release");
+            return dove.substring(i + 5);
+        } finally {
+            k.disconnect();
         }
     }
 
