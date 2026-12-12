@@ -144,9 +144,12 @@ public final class Servizio extends Service {
     private boolean pronto, scrivendo, veloce;
     // iscritto: notifiche accese ma abbinamento non ancora finito. fermo: abbinamento fallito, niente ricollegamenti
     // finche' Andrea non riapre l'app (ogni tentativo farebbe comparire un'altra richiesta di abbinamento).
-    private boolean iscritto, fermo;
+    // sondando: e' in viaggio la scrittura con risposta che fa partire l'abbinamento (vedi onDescriptorWrite).
+    private boolean iscritto, fermo, sondando;
     private BluetoothDevice ultimo;
     private static final int ATTESA_ABBINAMENTO_MS = 60000;
+    private static final String IN_ABBINAMENTO = "abbinamento in corso: se Android chiede, tocca Associa (nessun codice)";
+    private static final String RIMEDIO = "togli 'orologio' dai dispositivi Bluetooth del telefono, poi Avvia";
     private final ArrayDeque<byte[]> coda = new ArrayDeque<>();
     private final Pacchetti arrivo = new Pacchetti();
     // Niente lambda: l'android.jar usato per compilare senza Gradle non ha LambdaMetafactory.
@@ -156,7 +159,7 @@ public final class Servizio extends Service {
     private final Runnable rLento = new Runnable() { @Override public void run() { lento(); } };
     private final Runnable rRiparti = new Runnable() { @Override public void run() { fermo = false; collega(); } };
     private final Runnable rAbbinamentoScaduto = new Runnable() {
-        @Override public void run() { abbandona("abbinamento non finito: apri l'app e tocca Abbina, nessun codice"); }
+        @Override public void run() { abbandona("abbinamento non finito: " + RIMEDIO); }
     };
     private final ExecutorService lavoro = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock sveglia;
@@ -332,6 +335,7 @@ public final class Servizio extends Service {
         generazione++;
         pronto = false;
         iscritto = false;
+        sondando = false;
         scrivendo = false;
         veloce = false;
         h.removeCallbacks(rLento);
@@ -399,16 +403,18 @@ public final class Servizio extends Service {
                 int s = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1);
                 if (s == BluetoothDevice.BOND_BONDED) {
                     scrivi("abbinamento riuscito");
-                    if (gatt != null && iscritto && !pronto) diventaPronto(gatt);
+                    // Con la sonda in viaggio decide la sua risposta (onCharacteristicWrite), che arriva dopo.
+                    if (gatt != null && iscritto && !pronto && !sondando) diventaPronto(gatt);
                     else ricordaSeAbbinato(d);
                 } else if (s == BluetoothDevice.BOND_BONDING) {
                     // Da qui Android chiude da solo con BONDED o NONE: la nostra scadenza non serve piu'.
                     h.removeCallbacks(rAbbinamentoScaduto);
-                    imposta("abbinamento: tocca Abbina, nessun codice");
+                    imposta(IN_ABBINAMENTO);
                 } else if (s == BluetoothDevice.BOND_NONE) {
-                    // Il motivo e' un campo non pubblico di Android: serve solo a capire dal registro cosa e' successo.
-                    scrivi("abbinamento rifiutato (motivo " + i.getIntExtra("android.bluetooth.device.extra.REASON", -1) + ")");
-                    abbandona("abbinamento non riuscito: apri l'app e tocca Abbina, nessun codice");
+                    // Il motivo e' un campo non pubblico di Android: si mostra per capire cosa e' successo.
+                    int motivo = i.getIntExtra("android.bluetooth.device.extra.REASON", -1);
+                    scrivi("abbinamento rifiutato (motivo " + motivo + ")");
+                    abbandona("abbinamento non riuscito (motivo " + motivo + "): " + RIMEDIO);
                 }
             }
         }
@@ -460,13 +466,15 @@ public final class Servizio extends Service {
                 if (pronto) return;
                 BluetoothDevice dev = g.getDevice();
                 if (abbinato(dev)) { diventaPronto(g); return; }
-                // Notifiche accese ma orologio non abbinato: si chiede l'abbinamento (in primo piano Android mostra
-                // la finestra, altrimenti una notifica) e si diventa pronti quando arriva BOND_BONDED.
+                // Notifiche accese ma orologio non abbinato. Niente createBond(): senza trasporto puo' scegliere il
+                // Bluetooth classico, che l'orologio non ha, e Android chiedeva un codice che non esiste. Si scrive
+                // invece l'ora CON risposta: l'orologio la rifiuta finche' il collegamento non e' cifrato, Android
+                // allora si abbina da solo su questo stesso collegamento (senza codice) e ripete la scrittura.
                 iscritto = true;
-                imposta("abbinamento: tocca Abbina, nessun codice");
-                try { if (dev.getBondState() == BluetoothDevice.BOND_NONE) dev.createBond(); } catch (SecurityException ignorato) { }
+                imposta(IN_ABBINAMENTO);
                 h.removeCallbacks(rAbbinamentoScaduto);
                 h.postDelayed(rAbbinamentoScaduto, ATTESA_ABBINAMENTO_MS);
+                sonda(g);
             } else if (++proveIscrizione < PROVE_ISCRIZIONE) {
                 // Di solito l'abbinamento non e' ancora finito: si riprova.
                 h.postDelayed(rIscriviti, 2000);
@@ -479,6 +487,18 @@ public final class Servizio extends Service {
         @Override
         public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
             if (g != gatt) return;
+            if (sondando) {
+                sondando = false;
+                if (status == BluetoothGatt.GATT_SUCCESS || abbinato(g.getDevice())) {
+                    scrivi("abbinamento verificato dall'orologio");
+                    if (abbinato(g.getDevice())) diventaPronto(g);
+                    // altrimenti si aspetta BOND_BONDED (ricevitore sopra) o la scadenza
+                } else {
+                    scrivi("prova di abbinamento rifiutata (" + status + ")");
+                    abbandona("abbinamento non riuscito (errore " + status + "): " + RIMEDIO);
+                }
+                return;
+            }
             scrivendo = false;
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 coda.poll();
@@ -516,6 +536,20 @@ public final class Servizio extends Service {
         if (!ok && ++proveIscrizione < PROVE_ISCRIZIONE) h.postDelayed(rIscriviti, 2000);
     }
 
+    // Scrittura dell'ora con risposta, fuori dalla coda. Sempre con setValue (deprecato): la ripetizione dopo
+    // l'abbinamento, dentro Android, rilegge valore e tipo dalla caratteristica.
+    @SuppressWarnings("deprecation")
+    private void sonda(BluetoothGatt g) {
+        boolean ok;
+        try {
+            entrata.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            entrata.setValue(Pacchetti.dividi(messaggioOra(), mtu).get(0));
+            ok = g.writeCharacteristic(entrata);
+        } catch (RuntimeException x) { ok = false; }
+        sondando = ok;
+        if (!ok) abbandona("abbinamento non partito: " + RIMEDIO);
+    }
+
     // ---- velocita' del collegamento --------------------------------------------------------------------
     // A riposo l'intervallo e' lungo (100-125 ms, poca batteria); appena passano dati si chiede quello corto (11-15 ms):
     // con l'intervallo di riposo un audio di 5 secondi impiegava decine di secondi. Si torna lenti dopo 2 s di silenzio.
@@ -535,12 +569,14 @@ public final class Servizio extends Service {
 
     // ---- messaggi -------------------------------------------------------------------------------------
     // 'T' + secondi dal 1970 (u32 little endian): l'orologio rimette l'ora a ogni collegamento, senza internet ne' PC.
-    private void mandaOra() {
+    private void mandaOra() { manda(messaggioOra()); }
+
+    private static byte[] messaggioOra() {
         long s = System.currentTimeMillis() / 1000;
         byte[] m = new byte[5];
         m[0] = 'T';
         for (int k = 0; k < 4; k++) m[1 + k] = (byte) (s >>> (8 * k));
-        manda(m);
+        return m;
     }
 
     private void manda(byte[] msg) {
