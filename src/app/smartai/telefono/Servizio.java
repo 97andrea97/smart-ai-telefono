@@ -281,6 +281,14 @@ public final class Servizio extends Service {
         }
     };
 
+    private static final String NOME_OROLOGIO = "smart-ai orologio";
+
+    private static String nome(ScanResult r) {
+        String n = r.getScanRecord() != null ? r.getScanRecord().getDeviceName() : null;
+        if (n != null) return n;
+        try { return r.getDevice().getName(); } catch (SecurityException x) { return null; }
+    }
+
     private void fermaRicerca() {
         h.removeCallbacks(scadenzaRicerca);
         if (!cercando) return;
@@ -297,6 +305,9 @@ public final class Servizio extends Service {
                 @Override
                 public void run() {
                     if (!cercando || gatt != null) return;
+                    // Il Watcher ha lo stesso servizio: si prende solo l'orologio, riconosciuto dal nome (nella risposta
+                    // alla ricerca; finche' non arriva si aspetta il prossimo risultato). Scelta di Andrea, 12/12/2026.
+                    if (!NOME_OROLOGIO.equals(nome(r))) return;
                     fermaRicerca();
                     scrivi("orologio trovato");
                     apri(r.getDevice(), false);
