@@ -38,7 +38,9 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || "$SDKM" --install "build-tools;35.0.0" > /dev/null
           test -f "$ANDROID_HOME/platforms/android-35/android.jar" || "$SDKM" --install "platforms;android-35" > /dev/null
           if [ -n "${FIRMA_APP_JKS:-}" ]; then
-            printf '%s' "$FIRMA_APP_JKS" | base64 -d > "$RUNNER_TEMP/chiave.jks"
+            # Il segreto caricato da PowerShell puo' finire con un a capo: si tolgono gli spazi prima di decodificare.
+            printf '%s' "$FIRMA_APP_JKS" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/chiave.jks"
+            keytool -list -keystore "$RUNNER_TEMP/chiave.jks" -storepass android -alias app > /dev/null
             echo "Firma: chiave fissa dal segreto FIRMA_APP_JKS"
           else
             echo "::warning::Segreto FIRMA_APP_JKS assente: chiave nuova, l'aggiornamento chiedera' di disinstallare"
