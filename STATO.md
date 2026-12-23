@@ -4,5 +4,7 @@
 
 - Fatto: seconda app dallo stesso codice, `smart-ai-telefono-v.apk` (pacchetto `app.smartai.telefono.v`, nome "smart-ai V"). Cerca solo "smart-ai orologio V", abbinamento suo; tasti Vido e To do aperti nel browser. L'app A resta com'era. Aggiorna scarica l'apk della propria app.
 - Da fare (Andrea): installare `smart-ai-telefono-v.apk` dall'ultima release, Avvia, permessi, Batteria senza limiti, abbinare la V.
-- Da fare: avviso sul telefono all'ora di un promemoria (oggi la lista mostra giorno e ora, ma nessuna notifica: servirebbe un servizio in sottofondo).
+- Fatto (release app-67ba6ea): notifica sul telefono all'ora di ogni promemoria aperto della lista di V (`Promemoria.java`). Sveglie esatte di Android; voce col solo giorno: alle 9:00; senza giorno: niente. Lista letta da `/api/orologio_v/todo` (serve Tailscale acceso sul telefono) all'apertura dell'app e ogni 15 minuti col ponte acceso; dopo un riavvio del telefono le sveglie tornano dalla copia salvata. Fatte, tolte o cambiate: la sveglia si toglie o si sposta al primo rilevamento. Nell'app A niente di tutto questo.
+- Da provare (Andrea): installare la V nuova, consentire le notifiche, aggiungere un promemoria fra qualche minuto, aprire l'app V e aspettare la notifica. Se il registro dice "sveglie non esatte": consentire "Sveglie e promemoria" nelle Impostazioni dell'app.
+- Limiti: un promemoria cambiato sul PC mentre l'app e' chiusa e il ponte spento suona all'ora vecchia; uno la cui ora passa a telefono spento non suona.
 - Da valutare: il firmware della V tiene la wifi accesa di serie; per usare il telefono come ponte potrebbe servire cambiarlo.
