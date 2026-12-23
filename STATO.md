@@ -1,5 +1,10 @@
 # Stato
 
+## Schermata nuova (23/12/2026, release app-ec57d30)
+
+- Scura a riquadri per entrambe le app: stato dell'orologio col pallino (verde collegato, giallo in corso, rosso spento), riquadri grandi Vido e ToDo (solo V), un solo interruttore Avvia/Ferma, avviso batteria visibile solo finche' l'app non e' esclusa dal risparmio, registro nascosto sotto "Dettagli".
+- Da provare sul telefono (Andrea): installare la V sopra quella di prima.
+
 ## App V ridotta all'essenziale (23/12/2026)
 
 - Contiene solo: ponte Bluetooth per l'orologio V (Avvia, Ferma, permessi, Batteria senza limiti), tasto Vido (https://esperto.gaespis.it/), tasto ToDo e notifiche dei promemoria.
