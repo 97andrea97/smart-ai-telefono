@@ -9,11 +9,14 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,101 +24,187 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Schermata unica: stato, registro e quattro pulsanti. */
+/**
+ * Schermata unica, scura e a riquadri (23/12/2026, Andrea: "perche' e' cosi' brutto il design?"):
+ * in alto lo stato dell'orologio con un pallino colorato, poi i riquadri grandi (Vido e ToDo nella V),
+ * un solo interruttore Avvia/Ferma, l'avviso batteria solo finche' serve, il registro nascosto sotto "Dettagli".
+ * Nessuna risorsa: tutto nel codice (costruisci.sh non usa Gradle).
+ */
 public final class Principale extends Activity {
-    private TextView stato, registro;
-    private Button batteria;
+    private static final int SFONDO = 0xFF101318, RIQUADRO = 0xFF1B2029, TESTO = 0xFFF2F4F7, TENUE = 0xFF8B95A5;
+    private static final int BLU = 0xFF3B82F6, VERDE = 0xFF22C55E, GIALLO = 0xFFF59E0B, ROSSO = 0xFFEF4444;
+    private TextView stato, registro, interruttore;
+    private View pallino, batteria;
+    private float d;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable aggiorna = new Runnable() {
         @Override
         public void run() {
-            stato.setText("Stato: " + Servizio.stato);
+            String s = Servizio.stato;
+            boolean acceso = Servizio.preferenze(Principale.this).getBoolean("acceso", false);
+            stato.setText(maiuscola(s));
+            pallino.setBackground(forma(colore(s), 50));
+            interruttore.setText(acceso ? "Ferma il collegamento" : "Avvia il collegamento");
+            interruttore.setBackground(acceso ? bordo(TENUE) : forma(BLU, 14));
             registro.setText(Servizio.registro());
             boolean libera = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
-            batteria.setText(libera ? "Batteria senza limiti: si'" : "Batteria senza limiti");
+            batteria.setVisibility(libera ? View.GONE : View.VISIBLE);
             h.postDelayed(this, 1000);
         }
     };
 
-    private Button apri(String testo, final String indirizzo) {
-        Button b = new Button(this);
-        b.setText(testo);
-        b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+    private static String maiuscola(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
+
+    private static int colore(String s) {
+        if (s.equals("collegato")) return VERDE;
+        if (s.equals("spento") || s.contains("permessi") || s.contains("Bluetooth spento")) return ROSSO;
+        return GIALLO;
+    }
+
+    private int px(float dp) { return (int) (dp * d); }
+
+    private GradientDrawable forma(int c, float raggio) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(c);
+        g.setCornerRadius(px(raggio));
+        return g;
+    }
+
+    private GradientDrawable bordo(int c) {
+        GradientDrawable g = forma(0x00000000, 14);
+        g.setStroke(px(1.5f), c);
+        return g;
+    }
+
+    private TextView testo(String t, float dimensione, int c, boolean grassetto) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextSize(dimensione);
+        v.setTextColor(c);
+        if (grassetto) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return v;
+    }
+
+    private LinearLayout.LayoutParams sotto(float dp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = px(dp);
+        return p;
+    }
+
+    /** Riquadro grande colorato: titolo e riga di spiegazione, apre la pagina nel browser. */
+    private View riquadro(String titolo, String spiegazione, int c, final String indirizzo) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(px(20), px(18), px(20), px(18));
+        r.setBackground(forma(c, 18));
+        r.addView(testo(titolo, 22, 0xFFFFFFFF, true));
+        r.addView(testo(spiegazione, 14, 0xD9FFFFFF, false));
+        r.setClickable(true);
+        r.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(indirizzo))); }
             catch (RuntimeException e) { Servizio.scrivi("nessun browser per aprire " + indirizzo); }
         } });
-        return b;
+        return r;
     }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().setStatusBarColor(SFONDO);
+        getWindow().setNavigationBarColor(SFONDO);
         Servizio.scatolaNera(this);
-        final int m = (int) (16 * getResources().getDisplayMetrics().density);
+        d = getResources().getDisplayMetrics().density;
+        final int m = px(20);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackgroundColor(SFONDO);
         l.setPadding(m, m, m, m);
 
-        TextView titolo = new TextView(this);
-        titolo.setTextSize(20);
         String v = "";
         try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignorato) { }
-        titolo.setText(Variante.titolo(this) + " " + v);
-        l.addView(titolo);
+        l.addView(testo(Variante.titolo(this), 28, TESTO, true));
+        l.addView(testo("versione " + v, 12, TENUE, false));
 
-        stato = new TextView(this);
-        stato.setTextSize(16);
-        stato.setPadding(0, m / 2, 0, m / 2);
-        l.addView(stato);
+        // Stato dell'orologio: pallino verde collegato, giallo in corso, rosso spento.
+        LinearLayout riga = new LinearLayout(this);
+        riga.setGravity(Gravity.CENTER_VERTICAL);
+        riga.setPadding(px(16), px(14), px(16), px(14));
+        riga.setBackground(forma(RIQUADRO, 14));
+        pallino = new View(this);
+        riga.addView(pallino, new LinearLayout.LayoutParams(px(12), px(12)));
+        LinearLayout colonna = new LinearLayout(this);
+        colonna.setOrientation(LinearLayout.VERTICAL);
+        colonna.setPadding(px(14), 0, 0, 0);
+        colonna.addView(testo("Orologio", 12, TENUE, false));
+        stato = testo("", 17, TESTO, true);
+        colonna.addView(stato);
+        riga.addView(colonna);
+        l.addView(riga, sotto(20));
 
         // Solo l'app V (23/12/2026): Vido e la lista della V (spesa e promemoria) si aprono nel browser.
         if (Variante.v(this)) {
-            l.addView(apri("Vido", Variante.VIDO));
-            l.addView(apri("ToDo", Variante.TODO));
+            l.addView(riquadro("Vido", "Parla con l'esperto di gestione", BLU, Variante.VIDO), sotto(16));
+            l.addView(riquadro("ToDo", "Lista, spesa e promemoria dell'orologio", 0xFF16A34A, Variante.TODO), sotto(12));
         }
 
-        Button avvia = new Button(this);
-        avvia.setText("Avvia");
-        avvia.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
-            Servizio.preferenze(Principale.this).edit().putBoolean("acceso", true).apply();
-            if (Servizio.permessi(Principale.this)) Servizio.avvia(Principale.this);
+        // Un solo interruttore al posto di Avvia e Ferma.
+        interruttore = testo("", 16, TESTO, true);
+        interruttore.setGravity(Gravity.CENTER);
+        interruttore.setPadding(0, px(14), 0, px(14));
+        interruttore.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            boolean acceso = Servizio.preferenze(Principale.this).getBoolean("acceso", false);
+            Servizio.preferenze(Principale.this).edit().putBoolean("acceso", !acceso).apply();
+            if (acceso) stopService(new Intent(Principale.this, Servizio.class));
+            else if (Servizio.permessi(Principale.this)) Servizio.avvia(Principale.this);
             else requestPermissions(richiesti(), 1);
+            h.removeCallbacks(aggiorna);
+            h.post(aggiorna);
         } });
-        l.addView(avvia);
+        l.addView(interruttore, sotto(16));
 
-        Button ferma = new Button(this);
-        ferma.setText("Ferma");
-        ferma.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
-            Servizio.preferenze(Principale.this).edit().putBoolean("acceso", false).apply();
-            stopService(new Intent(Principale.this, Servizio.class));
-        } });
-        l.addView(ferma);
-
-        batteria = new Button(this);
-        batteria.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+        // Avviso batteria: compare solo finche' Android puo' chiudere l'app a schermo spento.
+        LinearLayout avviso = new LinearLayout(this);
+        avviso.setOrientation(LinearLayout.VERTICAL);
+        avviso.setPadding(px(16), px(14), px(16), px(14));
+        avviso.setBackground(forma(0xFF3A2A0C, 14));
+        avviso.addView(testo("Tocca per togliere il risparmio batteria", 15, GIALLO, true));
+        avviso.addView(testo("Senza, a schermo spento Android chiude il Bluetooth e l'orologio passa alla wifi.", 13, 0xFFE8D5B0, false));
+        avviso.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
             try {
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
             } catch (RuntimeException e) {
                 startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
             }
         } });
-        l.addView(batteria);
+        batteria = avviso;
+        l.addView(avviso, sotto(12));
 
-        Button aggiorna = new Button(this);
-        aggiorna.setText("Aggiorna app");
+        TextView aggiorna = testo("Aggiorna app", 16, TESTO, true);
+        aggiorna.setGravity(Gravity.CENTER);
+        aggiorna.setPadding(0, px(14), 0, px(14));
+        aggiorna.setBackground(bordo(TENUE));
         aggiorna.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
             Servizio.scrivi("cerco l'ultima versione...");
             Aggiorna.avvia(Principale.this);
         } });
         // L'app V non ha l'aggiornamento dell'app dal telefono: resta solo ponte, Vido, ToDo e promemoria.
-        if (!Variante.v(this)) l.addView(aggiorna);
+        if (!Variante.v(this)) l.addView(aggiorna, sotto(12));
 
-        registro = new TextView(this);
-        registro.setTextSize(12);
-        registro.setTypeface(android.graphics.Typeface.MONOSPACE);
-        registro.setPadding(0, m, 0, 0);
-        ScrollView s = new ScrollView(this);
+        // Registro tecnico: nascosto, si apre toccando "Dettagli".
+        final TextView dettagli = testo("Dettagli", 13, TENUE, false);
+        dettagli.setPadding(0, px(20), 0, px(6));
+        l.addView(dettagli);
+        registro = testo("", 11, TENUE, false);
+        registro.setTypeface(Typeface.MONOSPACE);
+        final ScrollView s = new ScrollView(this);
         s.addView(registro);
+        s.setVisibility(View.GONE);
+        dettagli.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            boolean aperto = s.getVisibility() == View.VISIBLE;
+            s.setVisibility(aperto ? View.GONE : View.VISIBLE);
+            dettagli.setText(aperto ? "Dettagli" : "Nascondi dettagli");
+        } });
         l.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         // Da Android 15 la schermata va sotto la barra di stato: il margine tiene conto delle barre di sistema.
