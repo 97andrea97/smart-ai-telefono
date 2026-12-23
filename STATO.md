@@ -1,5 +1,11 @@
 # Stato
 
+## App V ridotta all'essenziale (23/12/2026)
+
+- Contiene solo: ponte Bluetooth per l'orologio V (Avvia, Ferma, permessi, Batteria senza limiti), tasto Vido (https://esperto.gaespis.it/), tasto ToDo e notifiche dei promemoria.
+- Tolto dalla V: tasto "Aggiorna app" (scarico dell'apk). Nell'app A non cambia nulla.
+- Nuovo indirizzo ToDo: https://nitrov16-andr.tail57d9c1.ts.net:8447/todo_v.html (era orologio_v.html).
+- Release: app-acb8740.
 ## App V per l'orologio V (23/12/2026)
 
 - Fatto: seconda app dallo stesso codice, `smart-ai-telefono-v.apk` (pacchetto `app.smartai.telefono.v`, nome "smart-ai V"). Cerca solo "smart-ai orologio V", abbinamento suo; tasti Vido e To do aperti nel browser. L'app A resta com'era. Aggiorna scarica l'apk della propria app.
