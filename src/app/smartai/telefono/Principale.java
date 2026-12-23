@@ -71,7 +71,7 @@ public final class Principale extends Activity {
         // Solo l'app V (23/12/2026): Vido e la lista della V (spesa e promemoria) si aprono nel browser.
         if (Variante.v(this)) {
             l.addView(apri("Vido", Variante.VIDO));
-            l.addView(apri("To do", Variante.TODO));
+            l.addView(apri("ToDo", Variante.TODO));
         }
 
         Button avvia = new Button(this);
@@ -107,7 +107,8 @@ public final class Principale extends Activity {
             Servizio.scrivi("cerco l'ultima versione...");
             Aggiorna.avvia(Principale.this);
         } });
-        l.addView(aggiorna);
+        // L'app V non ha l'aggiornamento dell'app dal telefono: resta solo ponte, Vido, ToDo e promemoria.
+        if (!Variante.v(this)) l.addView(aggiorna);
 
         registro = new TextView(this);
         registro.setTextSize(12);
