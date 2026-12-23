@@ -1,0 +1,26 @@
+package app.smartai.telefono;
+
+import android.content.Context;
+
+/**
+ * Le due app dallo stesso codice (23/12/2026): "smart-ai telefono" (app.smartai.telefono) per l'orologio A e "smart-ai V"
+ * (app.smartai.telefono.v) per l'orologio V. Nomi di pacchetto diversi: si installano insieme e ognuna ha preferenze sue,
+ * quindi il suo abbinamento. Le distingue solo il nome del pacchetto, che mette costruisci.sh.
+ */
+final class Variante {
+    private Variante() { }
+
+    static boolean v(Context c) { return c.getPackageName().endsWith(".v"); }
+
+    /** Il nome Bluetooth esatto dell'orologio da servire (firmware: main/telefono.c). */
+    static String nomeOrologio(Context c) { return v(c) ? "smart-ai orologio V" : "smart-ai orologio"; }
+
+    /** Il file della release da scaricare con Aggiorna app. */
+    static String apk(Context c) { return v(c) ? "smart-ai-telefono-v.apk" : "smart-ai-telefono.apk"; }
+
+    static String titolo(Context c) { return v(c) ? "smart-ai V" : "smart-ai telefono"; }
+
+    /** Solo per la V: la webapp di Vido e la pagina To do della V servita dal PC (tailnet). */
+    static final String VIDO = "https://esperto.gaespis.it/";
+    static final String TODO = "https://nitrov16-andr.tail57d9c1.ts.net:8447/orologio_v.html";
+}

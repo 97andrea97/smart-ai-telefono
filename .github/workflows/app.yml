@@ -48,9 +48,12 @@ jobs:
             keytool -genkeypair -keystore "$RUNNER_TEMP/chiave.jks" -storepass android -keypass android -alias app \
               -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=smart-ai telefono"
           fi
+          # Due app dallo stesso codice e con la stessa chiave: per l'orologio A e, con "v", per l'orologio V (23/12/2026).
           bash costruisci.sh "$GITHUB_RUN_NUMBER" "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/chiave.jks"
+          bash costruisci.sh "$GITHUB_RUN_NUMBER" "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/chiave.jks" v
           cd fuori
           sha256sum smart-ai-telefono.apk | tee smart-ai-telefono.apk.sha256
+          sha256sum smart-ai-telefono-v.apk | tee smart-ai-telefono-v.apk.sha256
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -58,6 +61,8 @@ jobs:
           path: |
             fuori/smart-ai-telefono.apk
             fuori/smart-ai-telefono.apk.sha256
+            fuori/smart-ai-telefono-v.apk
+            fuori/smart-ai-telefono-v.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -80,4 +85,5 @@ jobs:
           ls -l uscita
           gh release create "app-${GITHUB_SHA:0:7}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "App ${GITHUB_SHA:0:7}" --notes "Compilata da $GITHUB_SHA." \
-            uscita/smart-ai-telefono.apk uscita/smart-ai-telefono.apk.sha256
+            uscita/smart-ai-telefono.apk uscita/smart-ai-telefono.apk.sha256 \
+            uscita/smart-ai-telefono-v.apk uscita/smart-ai-telefono-v.apk.sha256

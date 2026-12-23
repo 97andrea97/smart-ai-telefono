@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Versione e numero li mette costruisci.sh (aapt2 link). -->
+<!-- Versione e numero li mette costruisci.sh (aapt2 link); per l'app V cambia anche pacchetto ed etichetta. Nomi delle classi
+     interi, cosi' valgono anche col pacchetto app.smartai.telefono.v. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.smartai.telefono">
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
@@ -30,18 +31,18 @@
         android:allowBackup="false"
         android:usesCleartextTraffic="false">
 
-        <activity android:name=".Principale" android:exported="true" android:launchMode="singleTop">
+        <activity android:name="app.smartai.telefono.Principale" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <service android:name=".Servizio" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name="app.smartai.telefono.Servizio" android:exported="false" android:foregroundServiceType="connectedDevice" />
 
-        <receiver android:name=".Aggiorna" android:exported="false" />
+        <receiver android:name="app.smartai.telefono.Aggiorna" android:exported="false" />
 
-        <receiver android:name=".Avvio" android:exported="true">
+        <receiver android:name="app.smartai.telefono.Avvio" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

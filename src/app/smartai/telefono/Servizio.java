@@ -281,8 +281,6 @@ public final class Servizio extends Service {
         }
     };
 
-    private static final String NOME_OROLOGIO = "smart-ai orologio";
-
     private static String nome(ScanResult r) {
         String n = r.getScanRecord() != null ? r.getScanRecord().getDeviceName() : null;
         if (n != null) return n;
@@ -307,7 +305,8 @@ public final class Servizio extends Service {
                     if (!cercando || gatt != null) return;
                     // Il Watcher ha lo stesso servizio: si prende solo l'orologio, riconosciuto dal nome (nella risposta
                     // alla ricerca; finche' non arriva si aspetta il prossimo risultato). Scelta di Andrea, 12/12/2026.
-                    if (!NOME_OROLOGIO.equals(nome(r))) return;
+                    // Nome esatto: l'app A non prende la V ("smart-ai orologio V") e l'app V non prende la A (Variante).
+                    if (!Variante.nomeOrologio(Servizio.this).equals(nome(r))) return;
                     fermaRicerca();
                     scrivi("orologio trovato");
                     apri(r.getDevice(), false);

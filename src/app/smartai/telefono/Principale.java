@@ -37,6 +37,16 @@ public final class Principale extends Activity {
         }
     };
 
+    private Button apri(String testo, final String indirizzo) {
+        Button b = new Button(this);
+        b.setText(testo);
+        b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(indirizzo))); }
+            catch (RuntimeException e) { Servizio.scrivi("nessun browser per aprire " + indirizzo); }
+        } });
+        return b;
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -50,13 +60,19 @@ public final class Principale extends Activity {
         titolo.setTextSize(20);
         String v = "";
         try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignorato) { }
-        titolo.setText("smart-ai telefono " + v);
+        titolo.setText(Variante.titolo(this) + " " + v);
         l.addView(titolo);
 
         stato = new TextView(this);
         stato.setTextSize(16);
         stato.setPadding(0, m / 2, 0, m / 2);
         l.addView(stato);
+
+        // Solo l'app V (23/12/2026): Vido e la lista della V (spesa e promemoria) si aprono nel browser.
+        if (Variante.v(this)) {
+            l.addView(apri("Vido", Variante.VIDO));
+            l.addView(apri("To do", Variante.TODO));
+        }
 
         Button avvia = new Button(this);
         avvia.setText("Avvia");
