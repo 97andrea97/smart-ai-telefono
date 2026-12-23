@@ -151,6 +151,8 @@ public final class Principale extends Activity {
     protected void onResume() {
         super.onResume();
         if (Servizio.preferenze(Principale.this).getBoolean("acceso", false) && Servizio.permessi(this)) Servizio.avvia(this);
+        // Solo app V: tornando dalla pagina To do le sveglie dei promemoria seguono subito la lista.
+        if (Variante.v(this)) Promemoria.aggiorna(this);
         h.post(aggiorna);
     }
 

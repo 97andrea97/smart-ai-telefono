@@ -24,6 +24,11 @@
     <!-- Tasto Aggiorna app: installa la versione nuova scaricata dalla release (Aggiorna.java). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- solo V: inizio. Notifiche dei promemoria della V a ora esatta (Promemoria.java); costruisci.sh toglie il blocco per l'app A.
+         Android 12: SCHEDULE_EXACT_ALARM, concesso di serie; da Android 13 USE_EXACT_ALARM, concesso all'installazione. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- solo V: fine -->
 
     <application
         android:label="smart-ai telefono"
@@ -48,5 +53,14 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- solo V: inizio. Le sveglie dei promemoria e il loro ripristino all'avvio del telefono. -->
+        <receiver android:name="app.smartai.telefono.Promemoria" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- solo V: fine -->
     </application>
 </manifest>

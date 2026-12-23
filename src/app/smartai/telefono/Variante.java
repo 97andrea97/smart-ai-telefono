@@ -23,4 +23,6 @@ final class Variante {
     /** Solo per la V: la webapp di Vido e la pagina To do della V servita dal PC (tailnet). */
     static final String VIDO = "https://esperto.gaespis.it/";
     static final String TODO = "https://nitrov16-andr.tail57d9c1.ts.net:8447/orologio_v.html";
+    /** La stessa lista in JSON, per le notifiche dei promemoria (Promemoria.java). */
+    static final String LISTA = "https://nitrov16-andr.tail57d9c1.ts.net:8447/api/orologio_v/todo";
 }

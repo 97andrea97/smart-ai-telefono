@@ -161,6 +161,10 @@ public final class Servizio extends Service {
     private final Runnable rAbbinamentoScaduto = new Runnable() {
         @Override public void run() { abbandona("abbinamento non finito: " + RIMEDIO); }
     };
+    // Solo app V: rilegge la lista dei promemoria ogni 15 minuti finche' il ponte e' acceso (Promemoria.java).
+    private final Runnable rPromemoria = new Runnable() {
+        @Override public void run() { if (!vivo) return; Promemoria.aggiorna(Servizio.this); h.postDelayed(this, Promemoria.OGNI_MS); }
+    };
     private final ExecutorService lavoro = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock sveglia;
 
@@ -191,6 +195,7 @@ public final class Servizio extends Service {
         f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(eventi, f, null, h, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(eventi, f, null, h);
+        if (Variante.v(this)) h.post(rPromemoria);
         scrivi("servizio avviato");
     }
 
