@@ -1,5 +1,11 @@
 # Stato
 
+## Icone e Cose da fare dentro Vido (24/12/2026, release app-3e5b922)
+
+- Riquadri con icona: volto di Vido (`Icone.java`, png nel codice) e elenco con spunte disegnato. "ToDo" diventa "Cose da fare" e apre https://esperto.gaespis.it/cose.html (lista indipendente dal PC, repo esperto-gestione, NON attiva finche' Andrea non dice si' al riavvio di Vido con la migrazione 0007).
+- Da fare: le notifiche dei promemoria (`Promemoria.java`, `Variante.LISTA`) leggono ancora la lista del PC: vanno spostate sulla lista nuova dopo l'attivazione.
+- Apk nello Scambio del 24/12; quello del 23/12 e' superato.
+
 ## Schermata nuova (23/12/2026, release app-ec57d30)
 
 - Scura a riquadri per entrambe le app: stato dell'orologio col pallino (verde collegato, giallo in corso, rosso spento), riquadri grandi Vido e ToDo (solo V), un solo interruttore Avvia/Ferma, avviso batteria visibile solo finche' l'app non e' esclusa dal risparmio, registro nascosto sotto "Dettagli".
