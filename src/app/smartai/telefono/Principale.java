@@ -91,14 +91,19 @@ public final class Principale extends Activity {
         return p;
     }
 
-    /** Riquadro grande colorato: titolo e riga di spiegazione, apre la pagina nel browser. */
-    private View riquadro(String titolo, String spiegazione, int c, final String indirizzo) {
+    /** Riquadro grande colorato: icona a sinistra, titolo e riga di spiegazione, apre la pagina nel browser. */
+    private View riquadro(View icona, String titolo, String spiegazione, int c, final String indirizzo) {
         LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(px(20), px(18), px(20), px(18));
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(px(16), px(16), px(20), px(16));
         r.setBackground(forma(c, 18));
-        r.addView(testo(titolo, 22, 0xFFFFFFFF, true));
-        r.addView(testo(spiegazione, 14, 0xD9FFFFFF, false));
+        r.addView(icona, new LinearLayout.LayoutParams(px(64), px(64)));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setPadding(px(16), 0, 0, 0);
+        t.addView(testo(titolo, 22, 0xFFFFFFFF, true));
+        t.addView(testo(spiegazione, 14, 0xD9FFFFFF, false));
+        r.addView(t);
         r.setClickable(true);
         r.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(indirizzo))); }
@@ -144,8 +149,8 @@ public final class Principale extends Activity {
 
         // Solo l'app V (23/12/2026): Vido e la lista della V (spesa e promemoria) si aprono nel browser.
         if (Variante.v(this)) {
-            l.addView(riquadro("Vido", "Parla con l'esperto di gestione", BLU, Variante.VIDO), sotto(16));
-            l.addView(riquadro("ToDo", "Lista, spesa e promemoria dell'orologio", 0xFF16A34A, Variante.TODO), sotto(12));
+            l.addView(riquadro(Icone.vido(this), "Vido", "Parla con l'esperto di gestione", BLU, Variante.VIDO), sotto(16));
+            l.addView(riquadro(Icone.lista(this), "Cose da fare", "Lista, spesa e promemoria", 0xFF16A34A, Variante.TODO), sotto(12));
         }
 
         // Un solo interruttore al posto di Avvia e Ferma.
