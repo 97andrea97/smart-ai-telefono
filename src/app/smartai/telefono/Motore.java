@@ -50,8 +50,6 @@ final class Motore {
     private static final int MAX_ERRORI_PIN = 3, MAX_S = 60, AUDIO_HZ = 24000, PEZZO_ADPCM = 48000, PEZZO_PCM_BYTE = 192000;
     private static final long SCADENZA_MS = 2 * 60 * 1000L, RIPROVA_MS = 1000;
     private static final int MAX_TESTO = 300, MAX_RISPOSTA = 1500, MAX_RIGA = 100, MAX_RIGHE = 15, MAX_PEZZO_BYTE = 3 * 1024 * 1024;
-    /** Margine sul contatore delle risposte quando si copiano i dati dal PC: le risposte del PC rimaste in giro restano piu' vecchie. */
-    static final long MARGINE_CONTATORE = 1000;
 
     private static final ExecutorService lavoro = Executors.newSingleThreadExecutor();
     private static final SecureRandom caso = new SecureRandom();
@@ -62,38 +60,16 @@ final class Motore {
 
     // ---- dati dell'orologio ----
 
-    /** Controlla e salva i dati incollati da Andrea (il JSON del file del dispositivo V sul PC). Torna una riga di esito. */
-    static String salvaDati(Context c, String incollato) {
-        try {
-            JSONObject s = new JSONObject(incollato.trim());
-            String k = s.optString("chiave", "");
-            JSONObject pin = s.optJSONObject("pin");
-            if (!k.matches("[0-9a-fA-F]{64}")) return "Dati non validi: manca la chiave di 64 cifre esadecimali";
-            if (pin == null || !pin.optString("sale").matches("[0-9a-fA-F]+") || !pin.optString("impronta").matches("[0-9a-fA-F]{64}"))
-                return "Dati non validi: manca l'impronta del PIN";
-            JSONObject n = new JSONObject();
-            n.put("chiave", k.toLowerCase(Locale.ROOT));
-            n.put("pin", new JSONObject().put("sale", pin.getString("sale")).put("impronta", pin.getString("impronta")));
-            n.put("ultimoVisto", s.optLong("ultimoVisto", 0));
-            n.put("contatorePc", s.optLong("contatorePc", 0) + MARGINE_CONTATORE);
-            n.put("erroriPin", 0);
-            n.put("sbloccatoFinoA", 0);
-            n.put("scollegato", false);
-            synchronized (Motore.class) { Cassaforte.salva(c, Cassaforte.OROLOGIO, n.toString()); }
-            return "Dati dell'orologio salvati";
-        } catch (Exception e) {
-            return "Dati non validi: incolla tutto il file, dalle graffe di apertura a quelle di chiusura";
-        }
-    }
+    // L'abbinamento (chiave, impronta del gesto, contatori a zero) lo scrive Abbinamento.java.
 
     /** Una riga per le impostazioni, senza segreti: contatori e sblocco. */
     static String riassunto(Context c) {
         String t = Cassaforte.leggi(c, Cassaforte.OROLOGIO);
-        if (t == null) return "Dati dell'orologio: mancano";
+        if (t == null) return "Orologio: da abbinare";
         try {
             JSONObject s = new JSONObject(t);
-            if (s.optBoolean("scollegato")) return "Orologio scollegato (tre PIN sbagliati): reincolla i dati";
-            return "Dati dell'orologio presenti. Ultimo messaggio " + s.optLong("ultimoVisto") + ", ultima risposta " + s.optLong("contatorePc")
+            if (s.optBoolean("scollegato")) return "Orologio scollegato (tre gesti sbagliati): abbinalo di nuovo";
+            return "Orologio abbinato. Ultimo messaggio " + s.optLong("ultimoVisto") + ", ultima risposta " + s.optLong("contatorePc")
                     + (System.currentTimeMillis() < s.optLong("sbloccatoFinoA") ? ", sbloccato fino a mezzanotte" : ", bloccato");
         } catch (Exception e) { return "Dati dell'orologio: illeggibili"; }
     }

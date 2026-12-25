@@ -30,6 +30,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Motore nel telefono (Calendario.java): gli eventi del calendario del telefono, sola lettura. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Abbinamento dell'orologio col cavo (Abbinamento.java): il telefono fa da host USB. Facoltativo. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <!-- solo V: fine -->
 
     <application

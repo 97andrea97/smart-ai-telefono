@@ -15,8 +15,8 @@ import org.json.JSONObject;
 
 /**
  * Solo app V (25/12/2026): le impostazioni del motore nel telefono, chiuse sotto una riga. Interruttore (spento di serie),
- * chiave Gemini e dati dell'orologio in campi password (salvati cifrati, Cassaforte.java; il campo si svuota dopo il
- * salvataggio e non si rilegge mai), nome del modello, ricerca Google, calendario.
+ * chiave Gemini in un campo password (salvata cifrata, Cassaforte.java; il campo si svuota dopo il salvataggio e non si
+ * rilegge mai), abbinamento dell'orologio col cavo (Abbinamento.java), nome del modello, ricerca Google, calendario.
  */
 final class Impostazioni {
     private Impostazioni() { }
@@ -61,7 +61,29 @@ final class Impostazioni {
         l.addView(riassunto);
 
         l.addView(segreto(a, d, "Chiave Gemini", Cassaforte.GEMINI, rinfresca));
-        l.addView(segreto(a, d, "Dati dell'orologio V (incolla il file del dispositivo)", Cassaforte.OROLOGIO, rinfresca));
+
+        // Abbinamento col cavo (Abbinamento.java): il gesto di sblocco come numeri dei punti, 1 2 3 in alto, 7 8 9 in basso.
+        final EditText gesto = campo(a, "Gesto di sblocco (punti 1-9: 123 in alto, 789 in basso)", true);
+        gesto.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        l.addView(gesto);
+        final TextView abbina = bottone(a, d, "Abbina l'orologio (col cavo USB)");
+        abbina.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            final String g = gesto.getText().toString().trim();
+            abbina.setEnabled(false);
+            abbina.setText("Abbinamento in corso...");
+            new Thread(new Runnable() { @Override public void run() {
+                final String esito = Abbinamento.abbina(a.getApplicationContext(), g);
+                Servizio.scrivi("motore: " + esito);
+                a.runOnUiThread(new Runnable() { @Override public void run() {
+                    if (esito.startsWith("Orologio abbinato")) gesto.setText("");
+                    abbina.setEnabled(true);
+                    abbina.setText("Abbina l'orologio (col cavo USB)");
+                    gesto.setHint(esito);
+                    rinfresca.run();
+                } });
+            } }).start();
+        } });
+        l.addView(abbina);
 
         final EditText modello = campo(a, "Modello Gemini", false);
         modello.setText(Servizio.preferenze(a).getString(Gemini.MODELLO, Gemini.MODELLO_DI_SERIE));
@@ -133,11 +155,8 @@ final class Impostazioni {
             e.setText("");
             if (v.isEmpty()) return;
             String esito;
-            if (Cassaforte.OROLOGIO.equals(chiave)) esito = Motore.salvaDati(a, v);
-            else {
-                try { Cassaforte.salva(a, chiave, v); esito = "Chiave salvata"; }
-                catch (Exception z) { esito = "Chiave non salvata (" + z.getClass().getSimpleName() + ")"; }
-            }
+            try { Cassaforte.salva(a, chiave, v); esito = "Chiave salvata"; }
+            catch (Exception z) { esito = "Chiave non salvata (" + z.getClass().getSimpleName() + ")"; }
             Servizio.scrivi("motore: " + esito);
             e.setHint(esito);
             dopo.run();
