@@ -5,6 +5,7 @@
 - Orologio V collegato al telefono e al PC di Guido, dati suoi separati da smart-AI e dagli account di Andrea; il PC di Guido non resta acceso.
 - Proposta (in attesa del si' di Andrea): orologio <-> app V sul telefono di Guido (unica app da installare, Bluetooth e Gemini); una sola webapp installabile dal browser sul PC (lista, conversazioni con l'assistente, link alle webapp di Alluminiotech, SoSeBi e Memoria Storica, Scambio file con Andrea), sui servizi online di un account Cloudflare creato con il Google di Guido; dati online, quindi niente PC acceso. Base: `webapp_v` gia' scritta.
 - Gemini: l'abbonamento di Guido NON copre la chiave per le app (fatturata a parte, livello gratuito senza carta); fonte https://ai.google.dev/gemini-api/docs/google-ai-plans, verificata il 25/12/2026.
+- Andrea (25/12/2026): niente chiave a pagamento separata, solo l'abbonamento di Guido. Proposta: Gemini CLI ufficiale (login Google, abbonamento AI Pro: 1500 richieste al giorno, https://geminicli.com/docs/resources/quota-and-pricing, verificata il 25/12/2026) dentro Termux sul telefono di Guido, chiamata dall'app V; Antigravity non gira su Android. Attende il si' di Andrea (Termux e' un'app in piu').
 
 ## Webapp della lista V e sincronizzazione (25/12/2026)
 
