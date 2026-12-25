@@ -239,6 +239,11 @@ public final class Principale extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int codice, int esito, Intent dati) {
+        if (codice == Impostazioni.CODICE_ESPORTA && esito == RESULT_OK && dati != null && dati.getData() != null) Impostazioni.scriviEsportazione(this, dati.getData());
+    }
+
+    @Override
     public void onRequestPermissionsResult(int codice, String[] permessi, int[] esiti) {
         if (codice == 2) { Impostazioni.rinfresca(motore); return; } // calendario del motore nel telefono
         if (Servizio.permessi(this)) Servizio.avvia(this);

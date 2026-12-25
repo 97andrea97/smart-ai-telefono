@@ -2,6 +2,8 @@ package app.smartai.telefono;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.View;
@@ -22,6 +24,18 @@ final class Impostazioni {
     private Impostazioni() { }
 
     private static final int RIQUADRO = 0xFF1B2029, TESTO = 0xFFF2F4F7, TENUE = 0xFF8B95A5, BLU = 0xFF3B82F6;
+
+    static final int CODICE_ESPORTA = 3;
+
+    /** Da Principale.onActivityResult: scrive il file nel posto scelto da Android (Salva con nome). */
+    static void scriviEsportazione(Activity a, Uri u) {
+        try {
+            byte[] b = Esporta.perOra(a).getBytes("UTF-8");
+            java.io.OutputStream o = a.getContentResolver().openOutputStream(u);
+            try { o.write(b); } finally { o.close(); }
+            Servizio.scrivi("esporta: file salvato");
+        } catch (Exception z) { Servizio.scrivi("esporta: non riuscito (" + z.getClass().getSimpleName() + ")"); }
+    }
 
     static View vista(final Activity a, final float d) {
         final LinearLayout fuori = new LinearLayout(a);
@@ -132,6 +146,14 @@ final class Impostazioni {
             testoCal.run();
         } });
         l.addView(cal);
+
+        final TextView esporta = bottone(a, d, "Esporta i dati (lista, impostazioni, registro)");
+        esporta.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
+            i.putExtra(Intent.EXTRA_TITLE, "dati_v.json");
+            try { a.startActivityForResult(i, CODICE_ESPORTA); } catch (Exception z) { Servizio.scrivi("esporta: nessuna app per salvare"); }
+        } });
+        l.addView(esporta);
 
         rinfresca.run();
         testoCal.run();
