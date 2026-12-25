@@ -1,6 +1,15 @@
 # Stato
 
-## Esporta i dati (25/12/2026)
+## Webapp della lista V e sincronizzazione (25/12/2026)
+
+- Cosa c'e': `webapp_v/` (Worker Cloudflare "v-lista" su workers.dev con database D1 "v-lista-db"; istruzioni in `webapp_v/README.md`). Pagina scura in italiano: gruppi Spesa, Con data, Altre, Fatte; aggiungi, spunta, modifica testo giorno ora, togli. Accesso con la password di Andrea (impostata una volta sola dalla pagina, si salva solo l'impronta PBKDF2), cookie HttpOnly Secure SameSite=Strict, 5 tentativi sbagliati poi 15 minuti di attesa. Token del dispositivo creati e revocati dalla pagina, mostrati una volta, salvati solo come hash.
+- Sincronizzazione: ogni voce ha `id`, `aggiornato_il` e `tolta` (una voce tolta resta come segno); vince l'ultima modifica. Regola uguale in `webapp_v/worker/fusione.js` e `Lista.java`.
+- App V, pannello Motore: "Indirizzo della webapp", "Token del dispositivo" (Cassaforte), "Sincronizza ora"; sincronizza da sola a ogni modifica della lista e all'apertura. Senza indirizzo, token o rete tutto come prima. Tolti "Esporta i dati", `Esporta.java` e `pc_visualizza/`.
+- Prove: `node webapp_v/prove/prova_fusione.mjs`, `node webapp_v/prove/prova_password.mjs` e `webapp_v/prove/prova_locale.mjs` col Worker in locale (`wrangler dev --local`): passate il 25/12/2026.
+- Resta (Andrea): 1) creare l'account Cloudflare nuovo e il sottodominio workers.dev; 2) token API personalizzato su quell'account con Account, Workers Scripts, Edit e Account, D1, Edit; 3) `account_id` in `webapp_v/wrangler.jsonc`, creare il database e mettere il suo id al posto del segnaposto, migrazione, deploy (passi nel README); 4) subito dopo il deploy aprire la pagina e impostare la password; 5) creare il token del telefono e incollarlo nell'app con l'indirizzo. Poi provare la sincronizzazione vera telefono e webapp (non provata: la parte Java e' solo compilata).
+- Note: le voci tolte restano nel database e nel telefono (nessuna pulizia automatica); la lista accetta al massimo 1000 voci in tutto nella webapp e 300 vive nel telefono.
+
+## Esporta i dati (25/12/2026, superato: tolto il 25/12/2026)
 
 - Pannello Motore nel telefono, tasto "Esporta i dati": Esporta.java costruisce un JSON con elenco esplicito di campi (lista: testo, tipo, scadenza, ora, fatta; impostazioni: modello, ricerca Google, calendario; ultime 40 righe del registro) e Android chiede dove salvarlo (ACTION_CREATE_DOCUMENT, nessun FileProvider: l'app non ha librerie ne' risorse). Mai chiavi, gettone, gesto, impronta. Conversazioni: l'app non le conserva, c'e' solo il registro.
 - PC: pc_visualizza/visualizza_dati_v.html (una pagina, nessuna rete) mostra lista a gruppi, promemoria, registro. Prova: 
