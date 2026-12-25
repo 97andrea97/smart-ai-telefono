@@ -24,6 +24,8 @@ final class Cassaforte {
 
     static final String GEMINI = "segreto_gemini";
     static final String OROLOGIO = "segreto_orologio_v";
+    /** Token del dispositivo per la webapp v-lista (Sincronizza.java). */
+    static final String WEBAPP = "segreto_token_webapp";
     private static final String ALIAS = "smartai_motore";
 
     private static synchronized SecretKey chiave() throws Exception {
