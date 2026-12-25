@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dati della V</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px; background: #12151b; color: #f2f4f7; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; color: #8b95a5; text-transform: uppercase; letter-spacing: .06em; margin: 28px 0 8px; }
+  h3 { font-size: 16px; margin: 14px 0 4px; }
+  .nota, .vuoto { color: #8b95a5; font-size: 14px; }
+  .riquadro { background: #1b2029; border-radius: 12px; padding: 4px 16px 12px; margin-top: 8px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 6px 0; border-bottom: 1px solid #262c37; display: flex; gap: 12px; justify-content: space-between; }
+  li:last-child { border-bottom: 0; }
+  .fatta span:first-child { text-decoration: line-through; color: #8b95a5; }
+  .quando { color: #7fb0ff; white-space: nowrap; }
+  .scaduto { color: #ff8b8b; }
+  pre { margin: 0; padding: 12px 16px; background: #1b2029; border-radius: 12px; font-size: 12px; overflow-x: auto; white-space: pre-wrap; }
+  .errore { color: #ff8b8b; }
+  input[type=file] { margin: 12px 0; color: #f2f4f7; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dati della V</h1>
+  <p class="nota">Scegli il file esportato dal telefono (tasto "Esporta i dati"). Il file resta in questa pagina: non viene inviato da nessuna parte.</p>
+  <input type="file" id="file" accept=".json,application/json">
+  <p id="errore" class="errore"></p>
+  <div id="vista"></div>
+</main>
+<script>
+"use strict";
+var MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+var GIORNI = ["domenica","lunedi'","martedi'","mercoledi'","giovedi'","venerdi'","sabato"];
+
+function el(tag, testo, classe) {
+  var e = document.createElement(tag);
+  if (testo !== undefined) e.textContent = testo;   // sempre textContent: il file non diventa mai HTML
+  if (classe) e.className = classe;
+  return e;
+}
+function giornoLungo(g) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(g || "");
+  if (!m) return "";
+  var d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return GIORNI[d.getDay()] + " " + (+m[3]) + " " + MESI[+m[2] - 1] + " " + m[1];
+}
+function oggi() {
+  var d = new Date();
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+}
+function riquadro(titolo, nodo) {
+  var v = document.getElementById("vista");
+  v.appendChild(el("h2", titolo));
+  v.appendChild(nodo);
+}
+function elenco(voci, conData) {
+  var ul = el("ul");
+  voci.forEach(function (v) {
+    var li = el("li", undefined, v.fatta ? "fatta" : "");
+    li.appendChild(el("span", String(v.testo)));
+    if (conData && v.scadenza) {
+      var q = el("span", giornoLungo(v.scadenza) + (v.ora ? ", ore " + v.ora : ""), "quando");
+      if (!v.fatta && v.scadenza < oggi()) q.classList.add("scaduto");
+      li.appendChild(q);
+    }
+    ul.appendChild(li);
+  });
+  return ul;
+}
+function mostra(dati) {
+  var v = document.getElementById("vista");
+  v.textContent = "";
+  if (!dati || dati.formato !== "smart-ai-v-dati" || !Array.isArray(dati.lista)) throw new Error("Non e' un file esportato dalla V.");
+  if (dati.esportato) v.appendChild(el("p", "Esportato il " + dati.esportato, "nota"));
+
+  // Lista a gruppi: spesa, cose da fare (senza data), poi le voci chiuse.
+  var aperte = dati.lista.filter(function (x) { return !x.fatta; });
+  var gruppi = [
+    ["Spesa", aperte.filter(function (x) { return x.tipo === "spesa"; }), false],
+    ["Cose da fare", aperte.filter(function (x) { return x.tipo !== "spesa" && !x.scadenza; }), false],
+    ["Fatte", dati.lista.filter(function (x) { return x.fatta; }), false]
+  ];
+  var l = el("div", undefined, "riquadro");
+  gruppi.forEach(function (g) {
+    l.appendChild(el("h3", g[0] + " (" + g[1].length + ")"));
+    if (g[1].length) l.appendChild(elenco(g[1], g[2])); else l.appendChild(el("p", "Niente.", "vuoto"));
+  });
+  riquadro("Lista", l);
+
+  // Promemoria: voci aperte con un giorno, in ordine di data e ora.
+  var prom = aperte.filter(function (x) { return x.scadenza; }).sort(function (a, b) {
+    return (a.scadenza + (a.ora || "00:00")).localeCompare(b.scadenza + (b.ora || "00:00"));
+  });
+  var p = el("div", undefined, "riquadro");
+  if (prom.length) p.appendChild(elenco(prom, true)); else p.appendChild(el("p", "Nessun promemoria.", "vuoto"));
+  riquadro("Promemoria (" + prom.length + ")", p);
+
+  var i = dati.impostazioni || {};
+  var s = el("div", undefined, "riquadro");
+  s.appendChild(elenco([
+    {testo: "Modello: " + (i.modello || "-")},
+    {testo: "Ricerca Google: " + (i.ricerca_google ? "si'" : "no")},
+    {testo: "Calendario: " + (i.calendario || "-")}
+  ], false));
+  riquadro("Impostazioni", s);
+
+  var r = Array.isArray(dati.registro) ? dati.registro : [];
+  riquadro("Registro (" + r.length + ")", el("pre", r.length ? r.join("\n") : "Vuoto."));
+}
+document.getElementById("file").addEventListener("change", function (ev) {
+  var f = ev.target.files[0], err = document.getElementById("errore");
+  err.textContent = "";
+  if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    try { mostra(JSON.parse(rd.result)); }
+    catch (e) { document.getElementById("vista").textContent = ""; err.textContent = "Impossibile leggere il file: " + e.message; }
+  };
+  rd.onerror = function () { err.textContent = "Il file non si apre."; };
+  rd.readAsText(f, "utf-8");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "formato": "smart-ai-v-dati",
+  "versione": 1,
+  "esportato": "2026-12-25 18:00",
+  "lista": [
+    {"testo": "Latte", "tipo": "spesa", "scadenza": null, "ora": null, "fatta": false},
+    {"testo": "Pane", "tipo": "spesa", "scadenza": null, "ora": null, "fatta": true},
+    {"testo": "Chiamare l'idraulico", "tipo": "cosa", "scadenza": null, "ora": null, "fatta": false},
+    {"testo": "Dentista", "tipo": "cosa", "scadenza": "2027-01-12", "ora": "15:30", "fatta": false},
+    {"testo": "Rinnovare abbonamento", "tipo": "cosa", "scadenza": "2026-12-20", "ora": null, "fatta": false}
+  ],
+  "impostazioni": {"modello": "gemini-flash-latest", "ricerca_google": false, "calendario": "Personale"},
+  "registro": ["18:00:01  motore nel telefono acceso", "18:00:09  esporta: file salvato"]
+}
