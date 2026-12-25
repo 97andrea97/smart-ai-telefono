@@ -1,5 +1,14 @@
 # Stato
 
+## Motore nel telefono, fase 1 (25/12/2026, release app-f192c56)
+
+Decisione di Andrea: la V deve funzionare tutta nell'app del telefono, senza PC, senza smart-AI ne' Claude, con un altro account Google e Gemini.
+
+- Cosa fa: solo app V, spento di serie. Acceso, il telefono risponde all'orologio V con lo stesso protocollo del PC (firmware invariato): apre e sigilla le buste AES-GCM, controlla il PIN (scrypt come il PC), tiene i contatori, raccoglie la voce (PCM o IMA ADPCM), manda l'audio a Gemini (generateContent, trascrizione e risposta in una chiamata), legge la risposta con la sintesi vocale di Android a 24 kHz e la manda a pezzi ADPCM. Lista (spesa e cose con giorno e ora) nel telefono, gestita a voce con le funzioni di Gemini (aggiungi, fatto, togli, leggi); le sveglie dei promemoria leggono questa lista. Schermate Lista e Oggi dall'orologio: lista locale e calendario del telefono (READ_CALENDAR). Ricerca Google facoltativa (se il modello la rifiuta insieme alle funzioni, si riprova senza). File: `Motore.java`, `Gemini.java`, `Lista.java`, `Calendario.java`, `Cassaforte.java`, `Scrypt.java`, `Adpcm.java`, `Impostazioni.java`.
+- Come si accende (app V, riga "Motore nel telefono" sotto l'interruttore): 1) incollare nel campo "Dati dell'orologio V" il contenuto del file del dispositivo V del PC (`_privato\orologio_v\dispositivo_vido.json`) e Salva; 2) digitare la chiave Gemini e Salva (tutte e due cifrate con Android Keystore, mai nel repo ne' nel registro); 3) controllare il nome del modello (di serie `gemini-2.5-flash`, NON verificato sulla pagina ufficiale di Google il 25/12/2026); 4) "Consenti il calendario" e scegliere il calendario; 5) toccare "Spento" per accendere.
+- Contatori: salvando i dati, il contatore delle risposte del telefono parte da quello del PC + 1000. Per tornare al PC va alzato il `contatorePc` del file del PC sopra quello mostrato nell'app, altrimenti l'orologio scarta le risposte del PC.
+- Resta da fare: prova vera su telefono e orologio (niente provato fuori dalla compilazione); mail (fase 2: proposta lettore delle notifiche di Gmail, senza OAuth); il nome del modello da verificare; la schermata "punto" risponde vuota (mv e ef vuoti: da controllare che il firmware lo accetti); la frase di sblocco a voce non c'e' (la V si sblocca col gesto); con le impostazioni aperte su un telefono piccolo la schermata non scorre.
+
 ## Icone e Cose da fare dentro Vido (24/12/2026, release app-3e5b922)
 
 - Riquadri con icona: volto di Vido (`Icone.java`, png nel codice) e elenco con spunte disegnato. "ToDo" diventa "Cose da fare" e apre https://esperto.gaespis.it/cose.html (lista indipendente dal PC, repo esperto-gestione, NON attiva finche' Andrea non dice si' al riavvio di Vido con la migrazione 0007).
