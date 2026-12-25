@@ -1,0 +1,22 @@
+{
+  // Webapp della lista della V (25/12/2026): https://v-lista.<sottodominio>.workers.dev
+  // account_id: si aggiunge quando Andrea ha creato l'account Cloudflare nuovo (vedi README.md).
+  "name": "v-lista",
+  "main": "worker/index.js",
+  // la data piu' recente che il wrangler installato (4.105) sa far girare in locale
+  "compatibility_date": "2026-07-01",
+  "workers_dev": true,
+  // Un indirizzo in piu' e' una porta in piu' da proteggere: anteprime spente.
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "v-lista-db",
+      // SEGNAPOSTO: va sostituito con l'id stampato da `wrangler d1 create v-lista-db --location weur` (README.md).
+      // In locale (`wrangler dev --local`) basta cosi'.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

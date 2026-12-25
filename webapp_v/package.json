@@ -1,0 +1,8 @@
+{
+  "name": "v-lista",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prove": "node prove/prova_fusione.mjs && node prove/prova_password.mjs"
+  }
+}
