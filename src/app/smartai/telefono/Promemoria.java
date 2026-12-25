@@ -62,7 +62,9 @@ public final class Promemoria extends BroadcastReceiver {
         final Context app = c.getApplicationContext();
         new Thread(new Runnable() { @Override public void run() {
             try {
-                JSONArray nuovo = daLista(new JSONObject(scarica(Variante.LISTA)).optJSONArray("aperte"));
+                // Motore nel telefono acceso (25/12/2026): la lista e' quella nel telefono (Lista.java), niente PC.
+                JSONArray nuovo = daLista(Motore.acceso(app) ? Lista.aperte(app)
+                        : new JSONObject(scarica(Variante.LISTA)).optJSONArray("aperte"));
                 synchronized (Promemoria.class) {
                     JSONArray vecchio = salvato(app);
                     Set<String> restano = new HashSet<>();

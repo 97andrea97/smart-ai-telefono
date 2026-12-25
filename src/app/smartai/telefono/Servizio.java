@@ -659,7 +659,9 @@ public final class Servizio extends Service {
             int st;
             byte[] corpo;
             try {
-                Ponte.Esito e = Ponte.invia(base, gettone, busta, attendi, attesa, inizio);
+                // Motore nel telefono (25/12/2026, solo V, spento di serie): la busta la apre e la risponde il telefono.
+                Ponte.Esito e = Motore.acceso(Servizio.this) ? Motore.invia(Servizio.this, busta, attendi)
+                        : Ponte.invia(base, gettone, busta, attendi, attesa, inizio);
                 st = e.stato;
                 corpo = e.corpo;
             } catch (Throwable x) {

@@ -28,6 +28,8 @@
          Android 12: SCHEDULE_EXACT_ALARM, concesso di serie; da Android 13 USE_EXACT_ALARM, concesso all'installazione. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Motore nel telefono (Calendario.java): gli eventi del calendario del telefono, sola lettura. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- solo V: fine -->
 
     <application

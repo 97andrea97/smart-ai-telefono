@@ -34,7 +34,7 @@ public final class Principale extends Activity {
     private static final int SFONDO = 0xFF101318, RIQUADRO = 0xFF1B2029, TESTO = 0xFFF2F4F7, TENUE = 0xFF8B95A5;
     private static final int BLU = 0xFF3B82F6, VERDE = 0xFF22C55E, GIALLO = 0xFFF59E0B, ROSSO = 0xFFEF4444;
     private TextView stato, registro, interruttore;
-    private View pallino, batteria;
+    private View pallino, batteria, motore;
     private float d;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable aggiorna = new Runnable() {
@@ -195,6 +195,8 @@ public final class Principale extends Activity {
         } });
         // L'app V non ha l'aggiornamento dell'app dal telefono: resta solo ponte, Vido, ToDo e promemoria.
         if (!Variante.v(this)) l.addView(aggiorna, sotto(12));
+        // Solo app V (25/12/2026): il motore nel telefono, spento di serie (Motore.java).
+        if (Variante.v(this)) { motore = Impostazioni.vista(this, d); l.addView(motore, sotto(8)); }
 
         // Registro tecnico: nascosto, si apre toccando "Dettagli".
         final TextView dettagli = testo("Dettagli", 13, TENUE, false);
@@ -238,6 +240,7 @@ public final class Principale extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int codice, String[] permessi, int[] esiti) {
+        if (codice == 2) { Impostazioni.rinfresca(motore); return; } // calendario del motore nel telefono
         if (Servizio.permessi(this)) Servizio.avvia(this);
         else Servizio.scrivi("permessi Bluetooth negati: senza, l'app non trova l'orologio");
     }
@@ -248,6 +251,7 @@ public final class Principale extends Activity {
         if (Servizio.preferenze(Principale.this).getBoolean("acceso", false) && Servizio.permessi(this)) Servizio.avvia(this);
         // Solo app V: tornando dalla pagina To do le sveglie dei promemoria seguono subito la lista.
         if (Variante.v(this)) Promemoria.aggiorna(this);
+        Impostazioni.rinfresca(motore);
         h.post(aggiorna);
     }
 
