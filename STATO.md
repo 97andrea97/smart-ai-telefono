@@ -1,5 +1,11 @@
 # Stato
 
+## La V e' per Guido (Andrea, 25/12/2026, regalo di compleanno)
+
+- Orologio V collegato al telefono e al PC di Guido, dati suoi separati da smart-AI e dagli account di Andrea; il PC di Guido non resta acceso.
+- Proposta (in attesa del si' di Andrea): orologio <-> app V sul telefono di Guido (unica app da installare, Bluetooth e Gemini); una sola webapp installabile dal browser sul PC (lista, conversazioni con l'assistente, link alle webapp di Alluminiotech, SoSeBi e Memoria Storica, Scambio file con Andrea), sui servizi online di un account Cloudflare creato con il Google di Guido; dati online, quindi niente PC acceso. Base: `webapp_v` gia' scritta.
+- Gemini: l'abbonamento di Guido NON copre la chiave per le app (fatturata a parte, livello gratuito senza carta); fonte https://ai.google.dev/gemini-api/docs/google-ai-plans, verificata il 25/12/2026.
+
 ## Webapp della lista V e sincronizzazione (25/12/2026)
 
 - Cosa c'e': `webapp_v/` (Worker Cloudflare "v-lista" su workers.dev con database D1 "v-lista-db"; istruzioni in `webapp_v/README.md`). Pagina scura in italiano: gruppi Spesa, Con data, Altre, Fatte; aggiungi, spunta, modifica testo giorno ora, togli. Accesso con la password di Andrea (impostata una volta sola dalla pagina, si salva solo l'impronta PBKDF2), cookie HttpOnly Secure SameSite=Strict, 5 tentativi sbagliati poi 15 minuti di attesa. Token del dispositivo creati e revocati dalla pagina, mostrati una volta, salvati solo come hash.
