@@ -1,5 +1,12 @@
 # Stato
 
+## Esporta i dati (25/12/2026)
+
+- Pannello Motore nel telefono, tasto "Esporta i dati": Esporta.java costruisce un JSON con elenco esplicito di campi (lista: testo, tipo, scadenza, ora, fatta; impostazioni: modello, ricerca Google, calendario; ultime 40 righe del registro) e Android chiede dove salvarlo (ACTION_CREATE_DOCUMENT, nessun FileProvider: l'app non ha librerie ne' risorse). Mai chiavi, gettone, gesto, impronta. Conversazioni: l'app non le conserva, c'e' solo il registro.
+- PC: pc_visualizza/visualizza_dati_v.html (una pagina, nessuna rete) mostra lista a gruppi, promemoria, registro. Prova: 
+ode pc_visualizza/prova_esporta.mjs (controlla l'elenco dei campi nel sorgente; Java non eseguibile qui). Esempio: pc_visualizza/esempio_dati_v.json.
+- Da provare su telefono: Salva con nome, poi aprire il file nella pagina.
+
 ## Motore nel telefono, fase 1 (25/12/2026, release app-f192c56)
 
 Decisione di Andrea: la V deve funzionare tutta nell'app del telefono, senza PC, senza smart-AI ne' Claude, con un altro account Google e Gemini.
