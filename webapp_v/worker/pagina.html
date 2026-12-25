@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Lista V</title>
+<style>
+:root { --fondo: #0f1217; --riquadro: #1b2029; --testo: #f2f4f7; --tenue: #8b95a5; --blu: #3b82f6; --rosso: #ef4444; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--testo); font: 16px/1.4 system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; margin: 4px 0 16px; }
+h2 { font-size: 15px; color: var(--tenue); margin: 20px 0 6px; font-weight: 600; }
+section { background: var(--riquadro); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+input, select, button { font: inherit; color: var(--testo); background: #252b36; border: 1px solid #2f3746; border-radius: 10px; padding: 8px 10px; }
+input[type=checkbox] { width: 22px; height: 22px; padding: 0; accent-color: var(--blu); }
+button { background: var(--blu); border-color: var(--blu); cursor: pointer; }
+button.tenue { background: transparent; color: var(--blu); }
+button.rosso { background: transparent; color: var(--rosso); border-color: var(--rosso); }
+.riga { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.riga > input[type=text], .riga > input[type=password] { flex: 1 1 180px; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #252b36; }
+li:last-child { border-bottom: 0; }
+li .testo { flex: 1; cursor: pointer; }
+li .quando { color: var(--tenue); font-size: 13px; }
+li.fatta .testo { color: var(--tenue); text-decoration: line-through; }
+li.modifica { flex-wrap: wrap; }
+li.modifica .riga { width: 100%; }
+.nota { color: var(--tenue); font-size: 13px; }
+.errore { color: var(--rosso); min-height: 1.2em; }
+.vuoto { color: var(--tenue); font-size: 14px; padding: 4px 0; }
+.nascosto { display: none; }
+code { word-break: break-all; background: #252b36; padding: 6px; border-radius: 8px; display: block; user-select: all; }
+</style>
+</head>
+<body>
+<main>
+<h1>Lista V</h1>
+<p id="errore" class="errore"></p>
+
+<section id="vista-imposta" class="nascosto">
+  <p>Primo avvio: scegli la password della lista. Si imposta una volta sola.</p>
+  <div class="riga"><input id="imposta-1" type="password" autocomplete="new-password" placeholder="Password (almeno 10 caratteri)"></div>
+  <p class="riga"><input id="imposta-2" type="password" autocomplete="new-password" placeholder="Ripeti la password"></p>
+  <button id="imposta">Imposta</button>
+</section>
+
+<section id="vista-entra" class="nascosto">
+  <div class="riga">
+    <input id="password" type="password" autocomplete="current-password" placeholder="Password">
+    <button id="entra">Entra</button>
+  </div>
+</section>
+
+<div id="vista-lista" class="nascosto">
+  <section>
+    <div class="riga">
+      <input id="nuovo-testo" type="text" placeholder="Nuova voce" maxlength="200">
+      <select id="nuovo-tipo"><option value="spesa">Spesa</option><option value="cosa">Cosa da fare</option></select>
+    </div>
+    <p class="riga">
+      <input id="nuovo-giorno" type="date">
+      <input id="nuovo-ora" type="time">
+      <button id="aggiungi">Aggiungi</button>
+    </p>
+  </section>
+  <h2>Spesa</h2><section><ul id="g-spesa"></ul></section>
+  <h2>Con data</h2><section><ul id="g-data"></ul></section>
+  <h2>Altre</h2><section><ul id="g-altre"></ul></section>
+  <h2>Fatte</h2><section><ul id="g-fatte"></ul></section>
+
+  <h2>Dispositivi</h2>
+  <section>
+    <ul id="dispositivi"></ul>
+    <p class="riga"><input id="disp-nome" type="text" placeholder="Nome (es. telefono)" maxlength="40"><button id="disp-crea">Crea token</button></p>
+    <div id="disp-token" class="nascosto">
+      <p class="nota">Token del dispositivo, mostrato solo ora: copialo nell'app V (Impostazioni, "Token del dispositivo").</p>
+      <code id="disp-token-testo"></code>
+    </div>
+  </section>
+  <p><button id="esci" class="tenue">Esci</button></p>
+</div>
+</main>
+<script>
+"use strict";
+var voci = [];
+var aperta = null;
+function $(id) { return document.getElementById(id); }
+function mostra(vista) {
+  ["vista-imposta", "vista-entra", "vista-lista"].forEach(function (v) { $(v).classList.toggle("nascosto", v !== vista); });
+}
+function errore(t) { $("errore").textContent = t || ""; }
+
+async function chiama(metodo, percorso, dati) {
+  var o = { method: metodo, headers: {}, credentials: "same-origin" };
+  if (dati !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(dati); }
+  var r = await fetch(percorso, o);
+  var j = {};
+  try { j = await r.json(); } catch (e) { }
+  if (r.status === 401 && percorso !== "/api/entra") { mostra("vista-entra"); throw new Error("Sessione scaduta: entra di nuovo"); }
+  if (!r.ok) throw new Error(j.errore || ("errore " + r.status));
+  return j;
+}
+
+function idNuovo() {
+  var b = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(b, function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+}
+
+async function manda(lista) {
+  var j = await chiama("POST", "/api/sinc", { voci: lista });
+  voci = j.voci;
+  disegna();
+}
+
+function cambia(v, campi) {
+  var n = Object.assign({}, v, campi, { aggiornato_il: Date.now() });
+  return manda([n]).catch(function (e) { errore(e.message); });
+}
+
+function quando(v) {
+  if (!v.scadenza) return v.ora || "";
+  var g = v.scadenza.split("-");
+  return g[2] + "/" + g[1] + "/" + g[0] + (v.ora ? " " + v.ora : "");
+}
+
+function el(tag, classe, testo) {
+  var e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (testo !== undefined) e.textContent = testo;
+  return e;
+}
+
+function rigaVoce(v) {
+  var li = el("li", v.fatta ? "fatta" : "");
+  if (aperta === v.id) return rigaModifica(v, li);
+  var c = el("input"); c.type = "checkbox"; c.checked = v.fatta;
+  c.addEventListener("change", function () { cambia(v, { fatta: c.checked }); });
+  var t = el("span", "testo", v.testo);
+  t.addEventListener("click", function () { aperta = v.id; disegna(); });
+  li.append(c, t);
+  var q = quando(v);
+  if (q) li.append(el("span", "quando", q));
+  return li;
+}
+
+function rigaModifica(v, li) {
+  li.className = "modifica";
+  var t = el("input"); t.type = "text"; t.value = v.testo; t.maxLength = 200;
+  var tipo = el("select");
+  [["spesa", "Spesa"], ["cosa", "Cosa da fare"]].forEach(function (o) {
+    var x = el("option", "", o[1]); x.value = o[0]; tipo.append(x);
+  });
+  tipo.value = v.tipo;
+  var g = el("input"); g.type = "date"; g.value = v.scadenza || "";
+  var o = el("input"); o.type = "time"; o.value = v.ora || "";
+  var salva = el("button", "", "Salva");
+  salva.addEventListener("click", function () {
+    var testo = t.value.trim();
+    if (!testo) { errore("Il testo non puo' essere vuoto"); return; }
+    aperta = null;
+    cambia(v, { testo: testo, tipo: tipo.value, scadenza: g.value || null, ora: o.value || null });
+  });
+  var togli = el("button", "rosso", "Togli");
+  togli.addEventListener("click", function () { aperta = null; cambia(v, { tolta: true }); });
+  var annulla = el("button", "tenue", "Annulla");
+  annulla.addEventListener("click", function () { aperta = null; disegna(); });
+  var r1 = el("div", "riga"); r1.append(t, tipo);
+  var r2 = el("div", "riga"); r2.append(g, o, salva, togli, annulla);
+  li.append(r1, r2);
+  return li;
+}
+
+function riempi(id, lista) {
+  var u = $(id);
+  u.replaceChildren();
+  if (!lista.length) { u.append(el("li", "vuoto", "Niente")); return; }
+  lista.forEach(function (v) { u.append(rigaVoce(v)); });
+}
+
+function disegna() {
+  var vive = voci.filter(function (v) { return !v.tolta; });
+  var aperte = vive.filter(function (v) { return !v.fatta; });
+  var perTesto = function (a, b) { return a.testo.localeCompare(b.testo, "it"); };
+  riempi("g-spesa", aperte.filter(function (v) { return v.tipo === "spesa"; }).sort(perTesto));
+  riempi("g-data", aperte.filter(function (v) { return v.tipo !== "spesa" && v.scadenza; }).sort(function (a, b) {
+    return (a.scadenza + (a.ora || "99:99")).localeCompare(b.scadenza + (b.ora || "99:99"));
+  }));
+  riempi("g-altre", aperte.filter(function (v) { return v.tipo !== "spesa" && !v.scadenza; }).sort(perTesto));
+  riempi("g-fatte", vive.filter(function (v) { return v.fatta; }).sort(function (a, b) { return b.aggiornato_il - a.aggiornato_il; }).slice(0, 50));
+}
+
+async function dispositivi() {
+  var j = await chiama("GET", "/api/dispositivi");
+  var u = $("dispositivi");
+  u.replaceChildren();
+  if (!j.dispositivi.length) u.append(el("li", "vuoto", "Nessun token"));
+  j.dispositivi.forEach(function (d) {
+    var li = el("li");
+    li.append(el("span", "testo", d.nome), el("span", "quando", new Date(d.creato).toLocaleDateString("it-IT")));
+    var b = el("button", "rosso", "Revoca");
+    b.addEventListener("click", function () {
+      if (!confirm("Revocare il token \"" + d.nome + "\"?")) return;
+      chiama("POST", "/api/dispositivi/revoca", { id: d.id }).then(dispositivi).catch(function (e) { errore(e.message); });
+    });
+    li.append(b);
+    u.append(li);
+  });
+}
+
+async function apriLista() {
+  mostra("vista-lista");
+  await manda([]);
+  await dispositivi();
+}
+
+async function avvio() {
+  try {
+    var s = await chiama("GET", "/api/stato");
+    if (!s.impostata) mostra("vista-imposta");
+    else if (!s.entrato) mostra("vista-entra");
+    else await apriLista();
+  } catch (e) { errore(e.message); }
+}
+
+$("imposta").addEventListener("click", async function () {
+  errore("");
+  var a = $("imposta-1").value, b = $("imposta-2").value;
+  if (a !== b) { errore("Le due password non coincidono"); return; }
+  try {
+    await chiama("POST", "/api/imposta", { password: a });
+    $("imposta-1").value = ""; $("imposta-2").value = "";
+    mostra("vista-entra");
+  } catch (e) { errore(e.message); }
+});
+
+async function entra() {
+  errore("");
+  try {
+    await chiama("POST", "/api/entra", { password: $("password").value });
+    $("password").value = "";
+    await apriLista();
+  } catch (e) { errore(e.message); }
+}
+$("entra").addEventListener("click", entra);
+$("password").addEventListener("keydown", function (e) { if (e.key === "Enter") entra(); });
+
+async function aggiungi() {
+  errore("");
+  var testo = $("nuovo-testo").value.trim();
+  if (!testo) return;
+  var v = { id: idNuovo(), testo: testo, tipo: $("nuovo-tipo").value, scadenza: $("nuovo-giorno").value || null,
+    ora: $("nuovo-ora").value || null, fatta: false, tolta: false, aggiornato_il: Date.now() };
+  try {
+    await manda([v]);
+    $("nuovo-testo").value = ""; $("nuovo-giorno").value = ""; $("nuovo-ora").value = "";
+  } catch (e) { errore(e.message); }
+}
+$("aggiungi").addEventListener("click", aggiungi);
+$("nuovo-testo").addEventListener("keydown", function (e) { if (e.key === "Enter") aggiungi(); });
+
+$("disp-crea").addEventListener("click", async function () {
+  errore("");
+  try {
+    var j = await chiama("POST", "/api/dispositivi", { nome: $("disp-nome").value });
+    $("disp-token-testo").textContent = j.token;
+    $("disp-token").classList.remove("nascosto");
+    $("disp-nome").value = "";
+    await dispositivi();
+  } catch (e) { errore(e.message); }
+});
+
+$("esci").addEventListener("click", async function () {
+  try { await chiama("POST", "/api/esci", {}); } catch (e) { }
+  voci = [];
+  mostra("vista-entra");
+});
+
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible" && !$("vista-lista").classList.contains("nascosto") && aperta === null) manda([]).catch(function () { });
+});
+
+avvio();
+</script>
+</body>
+</html>
