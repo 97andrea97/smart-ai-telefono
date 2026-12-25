@@ -2,8 +2,6 @@ package app.smartai.telefono;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.Intent;
-import android.net.Uri;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.View;
@@ -18,24 +16,13 @@ import org.json.JSONObject;
 /**
  * Solo app V (25/12/2026): le impostazioni del motore nel telefono, chiuse sotto una riga. Interruttore (spento di serie),
  * chiave Gemini in un campo password (salvata cifrata, Cassaforte.java; il campo si svuota dopo il salvataggio e non si
- * rilegge mai), abbinamento dell'orologio col cavo (Abbinamento.java), nome del modello, ricerca Google, calendario.
+ * rilegge mai), abbinamento dell'orologio col cavo (Abbinamento.java), nome del modello, ricerca Google, calendario,
+ * indirizzo e token della webapp della lista (Sincronizza.java).
  */
 final class Impostazioni {
     private Impostazioni() { }
 
     private static final int RIQUADRO = 0xFF1B2029, TESTO = 0xFFF2F4F7, TENUE = 0xFF8B95A5, BLU = 0xFF3B82F6;
-
-    static final int CODICE_ESPORTA = 3;
-
-    /** Da Principale.onActivityResult: scrive il file nel posto scelto da Android (Salva con nome). */
-    static void scriviEsportazione(Activity a, Uri u) {
-        try {
-            byte[] b = Esporta.perOra(a).getBytes("UTF-8");
-            java.io.OutputStream o = a.getContentResolver().openOutputStream(u);
-            try { o.write(b); } finally { o.close(); }
-            Servizio.scrivi("esporta: file salvato");
-        } catch (Exception z) { Servizio.scrivi("esporta: non riuscito (" + z.getClass().getSimpleName() + ")"); }
-    }
 
     static View vista(final Activity a, final float d) {
         final LinearLayout fuori = new LinearLayout(a);
@@ -147,17 +134,49 @@ final class Impostazioni {
         } });
         l.addView(cal);
 
-        final TextView esporta = bottone(a, d, "Esporta i dati (lista, impostazioni, registro)");
-        esporta.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
-            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
-            i.putExtra(Intent.EXTRA_TITLE, "dati_v.json");
-            try { a.startActivityForResult(i, CODICE_ESPORTA); } catch (Exception z) { Servizio.scrivi("esporta: nessuna app per salvare"); }
+        // Webapp v-lista (Sincronizza.java): indirizzo in chiaro, token nella Cassaforte.
+        final TextView webapp = testo(a, "", 13, TENUE);
+        webapp.setPadding(0, px(d, 10), 0, 0);
+        final Runnable testoWebapp = new Runnable() { @Override public void run() {
+            String ind = Servizio.preferenze(a).getString(Sincronizza.INDIRIZZO, "");
+            webapp.setText("Webapp: " + (ind.isEmpty() ? "indirizzo mancante" : ind) + "\nToken del dispositivo: "
+                    + (Cassaforte.ha(a, Cassaforte.WEBAPP) ? "salvato" : "manca") + "\n"
+                    + Servizio.preferenze(a).getString(Sincronizza.ESITO, "Mai sincronizzata"));
+        } };
+        l.addView(webapp);
+        final EditText indirizzo = campo(a, "Indirizzo della webapp (https://...)", false);
+        indirizzo.setText(Servizio.preferenze(a).getString(Sincronizza.INDIRIZZO, ""));
+        l.addView(indirizzo);
+        TextView salvaIndirizzo = bottone(a, d, "Salva indirizzo");
+        salvaIndirizzo.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            String s = Sincronizza.pulisci(indirizzo.getText().toString());
+            if (s.isEmpty() && !indirizzo.getText().toString().trim().isEmpty()) { indirizzo.setError("Serve un indirizzo https://"); return; }
+            indirizzo.setText(s);
+            Servizio.preferenze(a).edit().putString(Sincronizza.INDIRIZZO, s).apply();
+            testoWebapp.run();
         } });
-        l.addView(esporta);
+        l.addView(salvaIndirizzo);
+        l.addView(segreto(a, d, "Token del dispositivo", Cassaforte.WEBAPP, testoWebapp));
+        final TextView sinc = bottone(a, d, "Sincronizza ora");
+        sinc.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
+            sinc.setEnabled(false);
+            sinc.setText("Sincronizzazione in corso...");
+            final android.content.Context app = a.getApplicationContext();
+            new Thread(new Runnable() { @Override public void run() {
+                Sincronizza.ora(app);
+                a.runOnUiThread(new Runnable() { @Override public void run() {
+                    sinc.setEnabled(true);
+                    sinc.setText("Sincronizza ora");
+                    testoWebapp.run();
+                } });
+            } }).start();
+        } });
+        l.addView(sinc);
 
         rinfresca.run();
         testoCal.run();
-        fuori.setTag(new Runnable[] {rinfresca, testoCal});
+        testoWebapp.run();
+        fuori.setTag(new Runnable[] {rinfresca, testoCal, testoWebapp});
         return fuori;
     }
 

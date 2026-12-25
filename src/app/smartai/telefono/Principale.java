@@ -239,11 +239,6 @@ public final class Principale extends Activity {
     }
 
     @Override
-    protected void onActivityResult(int codice, int esito, Intent dati) {
-        if (codice == Impostazioni.CODICE_ESPORTA && esito == RESULT_OK && dati != null && dati.getData() != null) Impostazioni.scriviEsportazione(this, dati.getData());
-    }
-
-    @Override
     public void onRequestPermissionsResult(int codice, String[] permessi, int[] esiti) {
         if (codice == 2) { Impostazioni.rinfresca(motore); return; } // calendario del motore nel telefono
         if (Servizio.permessi(this)) Servizio.avvia(this);
@@ -256,6 +251,8 @@ public final class Principale extends Activity {
         if (Servizio.preferenze(Principale.this).getBoolean("acceso", false) && Servizio.permessi(this)) Servizio.avvia(this);
         // Solo app V: tornando dalla pagina To do le sveglie dei promemoria seguono subito la lista.
         if (Variante.v(this)) Promemoria.aggiorna(this);
+        // Solo app V: all'apertura la lista si allinea con la webapp, se indirizzo e token ci sono e c'e' rete.
+        if (Variante.v(this)) Sincronizza.avvia(this);
         Impostazioni.rinfresca(motore);
         h.post(aggiorna);
     }
