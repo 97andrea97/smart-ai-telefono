@@ -28,7 +28,7 @@ final class Gemini {
 
     static final String MODELLO = "motore_modello";
     static final String CERCA = "motore_cerca";
-    static final String MODELLO_DI_SERIE = "gemini-2.5-flash";
+    static final String MODELLO_DI_SERIE = "gemini-flash-latest";
     private static final String INDIRIZZO = "https://generativelanguage.googleapis.com/v1beta/models/";
     private static final int GIRI = 5;
 
