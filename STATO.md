@@ -1,5 +1,11 @@
 # Stato
 
+## Voce dalle cuffiette Bluetooth, solo app A (29/12/2026)
+
+- `Cuffietta.java`: pressione lunga sulle cuffiette (VOICE_COMMAND), ASSIST o VOICE_SEARCH_HANDS_FREE; registra dal microfono delle cuffiette (SCO), bip di inizio e fine, stop a pressione successiva, tocco, 2 s di silenzio o 60 s; manda il .wav a `POST https://nitrov16-andr.tail57d9c1.ts.net:8447/api/voce?veloce=1&modo=invia` (rotta della webapp, stesso `voce.ricevi` dell'orologio; accesso dal tailnet, quindi Tailscale acceso sul telefono). Esito in una notifica; la risposta si legge nell'app smart-AI.
+- Manifesto: blocchi "solo A" (RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, l'Activity), che `costruisci.sh` toglie per la V.
+- Da provare sul telefono (solo compilato da GitHub): prima pressione lunga, scelta "smart-ai telefono" e "Sempre"; microfono delle cuffiette; arrivo del messaggio sul PC.
+
 ## La V e' per Guido (Andrea, 25/12/2026, regalo di compleanno)
 
 - Orologio V collegato al telefono e al PC di Guido, dati suoi separati da smart-AI e dagli account di Andrea; il PC di Guido non resta acceso.
