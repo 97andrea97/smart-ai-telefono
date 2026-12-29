@@ -26,7 +26,7 @@ public final class Aggiorna extends BroadcastReceiver {
     // sulla stessa rete puo' consumarle (12/12/2026: "GitHub risponde 403"). L'ultima release si legge dal rimando.
     private static final String RELEASE = "https://github.com/97andrea97/smart-ai-telefono/releases/latest";
     private static final String SCARICA = "https://github.com/97andrea97/smart-ai-telefono/releases/download/";
-    // Il nome del file nella release dipende dall'app: smart-ai-telefono.apk o smart-ai-telefono-v.apk (Variante).
+    // Il nome del file nella release dipende dall'app: smart-ai-smartwatch-a.apk o smart-ai-smartwatch-v.apk (Variante).
     static volatile boolean inCorso = false;
 
     /** Parte dal tasto; lavora su un filo suo e scrive l'esito nel registro della schermata. */

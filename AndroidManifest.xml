@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Versione e numero li mette costruisci.sh (aapt2 link); per l'app V cambia anche pacchetto ed etichetta. Nomi delle classi
+<!-- Versione e numero li mette costruisci.sh (aapt2 link); per l'app V cambia anche pacchetto ed etichetta ("smart-AI smartwatch V"). Nomi delle classi
      interi, cosi' valgono anche col pacchetto app.smartai.telefono.v. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.smartai.telefono">
 
@@ -35,7 +35,7 @@
     <!-- solo V: fine -->
 
     <application
-        android:label="smart-ai telefono"
+        android:label="smart-AI smartwatch A"
         android:icon="@android:drawable/stat_sys_data_bluetooth"
         android:allowBackup="false"
         android:usesCleartextTraffic="false">
