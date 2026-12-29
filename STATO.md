@@ -1,5 +1,13 @@
 # Stato
 
+## Tre app: smart-AI smartwatch A, smart-AI smartwatch V, smart-AI cuffiette (29/12/2026)
+
+- **smartwatch A** (`app.smartai.telefono`, `smart-ai-smartwatch-a.apk`) e **smartwatch V** (`app.smartai.telefono.v`, `smart-ai-smartwatch-v.apk`): solo orologio, si installano sopra le vecchie. Tolta dalla A la voce dalle cuffiette (Cuffietta.java, RECORD_AUDIO, riga in Principale). Aggiorna cerca i nomi nuovi; la release porta anche le copie `smart-ai-telefono.apk` e `smart-ai-telefono-v.apk` per le app gia' installate.
+- **cuffiette** (`app.smartai.cuffiette`, `smart-ai-cuffiette.apk`, codice e manifesto in `cuffiette/`, variante `c` di `costruisci.sh`): niente orologio ne' ponte. Pressione lunga (VOICE_COMMAND, ASSIST) sempre attiva. Interruttore "Modalita' comandi": servizio in primo piano con MediaSession e silenzio in riproduzione continua per ricevere i tasti multimediali; conta Play/Pausa x1 x2 x3 entro 600 ms; spento, niente acceso. Per ogni segnale un menu: Niente, Registra e invia, Leggi l'ultima risposta, Annulla, Passa il tasto alla musica (preferenze, vale subito). Tasto Prova che mostra il segnale ricevuto.
+- Leggi l'ultima risposta: `GET /api/voce` del PC (sola lettura, gia' esistente), prima `risposta` non vuota, sintesi vocale italiana con la musica abbassata.
+- Costo: a Modalita' comandi accesa telefono e cuffiette restano in riproduzione (silenzio), consumo simile alla musica, non misurato; Spotify intanto non riceve i tasti. Dopo un riavvio del telefono la modalita' riparte solo aprendo l'app.
+- Da provare sul telefono (solo scritto, nemmeno compilato in locale): compilazione su GitHub, arrivo dei tasti con Spotify aperto, "Passa il tasto alla musica", registrazione a schermo spento dalla modalita' comandi, prova della pressione lunga con la schermata aperta.
+
 ## Voce dalle cuffiette Bluetooth, solo app A (29/12/2026)
 
 - `Cuffietta.java`: pressione lunga sulle cuffiette (VOICE_COMMAND), ASSIST o VOICE_SEARCH_HANDS_FREE; registra dal microfono delle cuffiette (SCO), bip di inizio e fine, stop a pressione successiva, tocco, 2 s di silenzio o 60 s; manda il .wav a `POST https://nitrov16-andr.tail57d9c1.ts.net:8447/api/voce?veloce=1&modo=invia` (rotta della webapp, stesso `voce.ricevi` dell'orologio; accesso dal tailnet, quindi Tailscale acceso sul telefono). Esito in una notifica; la risposta si legge nell'app smart-AI.
