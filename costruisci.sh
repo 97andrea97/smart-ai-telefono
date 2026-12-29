@@ -4,7 +4,7 @@
 # Serve: ANDROID_HOME con platforms;android-35 e build-tools;35.0.0, Java 17. Risultato: fuori/smart-ai-telefono.apk
 # Con "v" (23/12/2026) l'app per l'orologio V: stesso codice, pacchetto app.smartai.telefono.v ed etichetta "smart-ai V",
 # cosi' si installa accanto all'altra con abbinamento suo. Risultato: fuori/smart-ai-telefono-v.apk
-# I blocchi "solo V" del manifesto (notifiche dei promemoria) restano solo nella V.
+# I blocchi "solo V" del manifesto (notifiche dei promemoria) restano solo nella V, i "solo A" (cuffiette) solo nella A.
 set -euo pipefail
 NUMERO="$1"; NOME="$2"; CHIAVI="$3"; VARIANTE="${4:-}"
 ATTREZZI="$ANDROID_HOME/build-tools/35.0.0"
@@ -25,12 +25,16 @@ if [ "$VARIANTE" != v ]; then
   # L'app A non ha i blocchi "solo V" (notifiche dei promemoria della V).
   sed -e '/solo V: inizio/,/solo V: fine/d' AndroidManifest.xml > "$MANIFESTO"
   if grep -q 'Promemoria\|EXACT_ALARM' "$MANIFESTO"; then echo "manifesto A con parti della V" >&2; exit 1; fi
+  grep -q 'telefono.Cuffietta' "$MANIFESTO"
 else
-  sed -e 's/package="app\.smartai\.telefono"/package="app.smartai.telefono.v"/' \
+  # La V non ha i blocchi "solo A" (voce dalle cuffiette, 29/12/2026).
+  sed -e '/solo A: inizio/,/solo A: fine/d' \
+      -e 's/package="app\.smartai\.telefono"/package="app.smartai.telefono.v"/' \
       -e 's/android:label="smart-ai telefono"/android:label="smart-ai V"/' AndroidManifest.xml > "$MANIFESTO"
   grep -q 'package="app.smartai.telefono.v"' "$MANIFESTO"
   grep -q 'android:label="smart-ai V"' "$MANIFESTO"
   grep -q 'telefono.Promemoria' "$MANIFESTO"
+  if grep -q 'Cuffietta\|RECORD_AUDIO' "$MANIFESTO"; then echo "manifesto V con parti della A" >&2; exit 1; fi
 fi
 
 # 1. Manifesto (nessuna risorsa: la schermata e' fatta nel codice, l'icona e' di Android).
