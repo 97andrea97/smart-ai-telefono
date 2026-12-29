@@ -1,40 +1,60 @@
 #!/usr/bin/env bash
-# Costruisce l'apk con i soli attrezzi dell'SDK di Android, senza Gradle: niente da scaricare oltre all'SDK.
-# Uso: bash costruisci.sh <numero versione> <nome versione> <file delle chiavi di firma> [v]
-# Serve: ANDROID_HOME con platforms;android-35 e build-tools;35.0.0, Java 17. Risultato: fuori/smart-ai-telefono.apk
-# Con "v" (23/12/2026) l'app per l'orologio V: stesso codice, pacchetto app.smartai.telefono.v ed etichetta "smart-ai V",
-# cosi' si installa accanto all'altra con abbinamento suo. Risultato: fuori/smart-ai-telefono-v.apk
-# I blocchi "solo V" del manifesto (notifiche dei promemoria) restano solo nella V, i "solo A" (cuffiette) solo nella A.
+# Costruisce un apk con i soli attrezzi dell'SDK di Android, senza Gradle: niente da scaricare oltre all'SDK.
+# Uso: bash costruisci.sh <numero versione> <nome versione> <file delle chiavi di firma> [v|c]
+# Serve: ANDROID_HOME con platforms;android-35 e build-tools;35.0.0, Java 17.
+# Tre app (29/12/2026), stessa chiave, si installano insieme:
+#   (niente) "smart-AI smartwatch A", pacchetto app.smartai.telefono, codice in src/  -> fuori/smart-ai-smartwatch-a.apk
+#   v        "smart-AI smartwatch V", pacchetto app.smartai.telefono.v, stesso codice -> fuori/smart-ai-smartwatch-v.apk
+#   c        "smart-AI cuffiette", pacchetto app.smartai.cuffiette, codice e manifesto suoi in cuffiette/
+#            (solo voce dalle cuffiette: niente orologio ne' ponte)                    -> fuori/smart-ai-cuffiette.apk
+# I blocchi "solo V" del manifesto (notifiche dei promemoria) restano solo nella V.
 set -euo pipefail
 NUMERO="$1"; NOME="$2"; CHIAVI="$3"; VARIANTE="${4:-}"
 ATTREZZI="$ANDROID_HOME/build-tools/35.0.0"
 ANDROID="$ANDROID_HOME/platforms/android-35/android.jar"
 
 case "$VARIANTE" in
-  "") SUFFISSO="" ;;
-  v) SUFFISSO="-v" ;;
+  "") NOME_APK="smart-ai-smartwatch-a"; SORGENTI="src" ;;
+  v) NOME_APK="smart-ai-smartwatch-v"; SORGENTI="src" ;;
+  c) NOME_APK="smart-ai-cuffiette"; SORGENTI="cuffiette/src" ;;
   *) echo "variante sconosciuta: $VARIANTE" >&2; exit 2 ;;
 esac
-L="fuori/lavoro$SUFFISSO"
-APK="fuori/smart-ai-telefono$SUFFISSO.apk"
+L="fuori/lavoro-$NOME_APK"
+APK="fuori/$NOME_APK.apk"
 rm -rf "$L" "$APK"
 mkdir -p "$L/classi"
 
 MANIFESTO="$L/AndroidManifest.xml"
-if [ "$VARIANTE" != v ]; then
-  # L'app A non ha i blocchi "solo V" (notifiche dei promemoria della V).
-  sed -e '/solo V: inizio/,/solo V: fine/d' AndroidManifest.xml > "$MANIFESTO"
-  if grep -q 'Promemoria\|EXACT_ALARM' "$MANIFESTO"; then echo "manifesto A con parti della V" >&2; exit 1; fi
-  grep -q 'telefono.Cuffietta' "$MANIFESTO"
-else
-  # La V non ha i blocchi "solo A" (voce dalle cuffiette, 29/12/2026).
-  sed -e '/solo A: inizio/,/solo A: fine/d' \
-      -e 's/package="app\.smartai\.telefono"/package="app.smartai.telefono.v"/' \
-      -e 's/android:label="smart-ai telefono"/android:label="smart-ai V"/' AndroidManifest.xml > "$MANIFESTO"
-  grep -q 'package="app.smartai.telefono.v"' "$MANIFESTO"
-  grep -q 'android:label="smart-ai V"' "$MANIFESTO"
-  grep -q 'telefono.Promemoria' "$MANIFESTO"
-  if grep -q 'Cuffietta\|RECORD_AUDIO' "$MANIFESTO"; then echo "manifesto V con parti della A" >&2; exit 1; fi
+case "$VARIANTE" in
+  "")
+    # L'app A non ha i blocchi "solo V" (notifiche dei promemoria della V).
+    sed -e '/solo V: inizio/,/solo V: fine/d' AndroidManifest.xml > "$MANIFESTO"
+    grep -q 'package="app.smartai.telefono"' "$MANIFESTO"
+    grep -q 'android:label="smart-AI smartwatch A"' "$MANIFESTO"
+    if grep -q 'Promemoria\|EXACT_ALARM' "$MANIFESTO"; then echo "manifesto A con parti della V" >&2; exit 1; fi
+    ;;
+  v)
+    sed -e 's/package="app\.smartai\.telefono"/package="app.smartai.telefono.v"/' \
+        -e 's/android:label="smart-AI smartwatch A"/android:label="smart-AI smartwatch V"/' AndroidManifest.xml > "$MANIFESTO"
+    grep -q 'package="app.smartai.telefono.v"' "$MANIFESTO"
+    grep -q 'android:label="smart-AI smartwatch V"' "$MANIFESTO"
+    grep -q 'telefono.Promemoria' "$MANIFESTO"
+    ;;
+  c)
+    cp cuffiette/AndroidManifest.xml "$MANIFESTO"
+    grep -q 'package="app.smartai.cuffiette"' "$MANIFESTO"
+    grep -q 'android:label="smart-AI cuffiette"' "$MANIFESTO"
+    grep -q 'cuffiette.Registra' "$MANIFESTO"
+    grep -q 'cuffiette.Ascolto' "$MANIFESTO"
+    # Niente orologio: ne' ricerca e collegamento Bluetooth del ponte, ne' il suo servizio, ne' classi dell'app A.
+    if grep -q 'BLUETOOTH_SCAN\|BLUETOOTH_CONNECT\|connectedDevice\|bluetooth_le\|telefono\.' "$MANIFESTO"; then
+      echo "manifesto cuffiette con parti dell'orologio" >&2; exit 1
+    fi
+    ;;
+esac
+# Le app dell'orologio non hanno piu' la voce dalle cuffiette (29/12/2026: e' passata nell'app cuffiette).
+if [ "$VARIANTE" != c ] && grep -q 'Cuffietta\|RECORD_AUDIO\|VOICE_COMMAND' "$MANIFESTO"; then
+  echo "manifesto dell'orologio con parti delle cuffiette" >&2; exit 1
 fi
 
 # 1. Manifesto (nessuna risorsa: la schermata e' fatta nel codice, l'icona e' di Android).
@@ -43,7 +63,7 @@ fi
 
 # 2. Codice Java, poi in formato Android (dex).
 javac -source 8 -target 8 -bootclasspath "$ANDROID" -encoding UTF-8 -Xlint:-options -d "$L/classi" \
-  $(find src -name '*.java')
+  $(find "$SORGENTI" -name '*.java')
 "$ATTREZZI/d8" --release --min-api 26 --lib "$ANDROID" --output "$L" $(find "$L/classi" -name '*.class')
 
 # 3. Insieme, allineato e firmato.
