@@ -167,8 +167,6 @@ public final class Principale extends Activity {
             h.post(aggiorna);
         } });
         l.addView(interruttore, sotto(16));
-        // Solo app A (29/12/2026): la voce dalle cuffiette Bluetooth (Cuffietta.java).
-        if (!Variante.v(this)) l.addView(testo("Cuffiette: alla prima pressione lunga scegli smart-ai telefono e Sempre", 13, TENUE, false), sotto(12));
 
         // Avviso batteria: compare solo finche' Android puo' chiudere l'app a schermo spento.
         LinearLayout avviso = new LinearLayout(this);

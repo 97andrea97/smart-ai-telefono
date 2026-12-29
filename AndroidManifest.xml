@@ -33,10 +33,6 @@
     <!-- Abbinamento dell'orologio col cavo (Abbinamento.java): il telefono fa da host USB. Facoltativo. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <!-- solo V: fine -->
-    <!-- solo A: inizio. Voce dalle cuffiette Bluetooth (Cuffietta.java); costruisci.sh toglie il blocco per l'app V. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- solo A: fine -->
 
     <application
         android:label="smart-ai telefono"
@@ -50,23 +46,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- solo A: inizio. Pressione lunga sulle cuffiette (VOICE_COMMAND), gesto dell'assistente (ASSIST) e, a telefono
-             bloccato, VOICE_SEARCH_HANDS_FREE: registra e manda la voce al PC. -->
-        <activity android:name="app.smartai.telefono.Cuffietta" android:exported="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:launchMode="singleInstance"
-            android:taskAffinity="" android:excludeFromRecents="true">
-            <intent-filter>
-                <action android:name="android.intent.action.VOICE_COMMAND" />
-                <action android:name="android.speech.action.VOICE_SEARCH_HANDS_FREE" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.ASSIST" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-        <!-- solo A: fine -->
 
         <service android:name="app.smartai.telefono.Servizio" android:exported="false" android:foregroundServiceType="connectedDevice" />
 
