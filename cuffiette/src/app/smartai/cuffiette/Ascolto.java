@@ -77,7 +77,12 @@ public final class Ascolto extends Service {
             sessione.setPlaybackState(new PlaybackState.Builder().setActions(azioni).setState(PlaybackState.STATE_PAUSED, 0, 0f).build());
             sessione.setPlaybackState(new PlaybackState.Builder().setActions(azioni).setState(PlaybackState.STATE_PLAYING, 0, 1f).build());
             sessione.setActive(true);
-            if (silenzio != null && silenzio.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) silenzio.play();
+            // Android da' i tasti all'app il cui AUDIO e' partito per ultimo, non solo alla sessione piu' recente: per questo
+            // anche il silenzio si ferma e riparte a ogni battito (30/12/2026, la prima versione con la sola sessione non bastava).
+            if (silenzio != null) {
+                if (silenzio.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) silenzio.pause();
+                silenzio.play();
+            }
         } catch (RuntimeException e) {
             Log.w(Voce.REGISTRO, "battito non riuscito: " + e.getClass().getSimpleName());
         }
