@@ -55,7 +55,33 @@ public final class Ascolto extends Service {
         if (n > 0) segnale(n == 1 ? Comandi.PP1 : n == 2 ? Comandi.PP2 : Comandi.PP3, ultimoTasto);
     } };
 
-    private final Runnable riprendi = new Runnable() { @Override public void run() { tieni(); } };
+    private final Runnable riprendi = new Runnable() { @Override public void run() { inPausaMusica = false; tieni(); battito.run(); } };
+
+    // Priorita' sui tasti (30/12/2026, Andrea: con Spotify acceso il tasto Avanti cambia canzone). Android da' i tasti alla
+    // sessione che per ultima e' passata a "in riproduzione": quando Spotify cambia canzone o riparte, ci supera. Ogni 1,2
+    // secondi questa sessione passa da pausa a riproduzione, cosi' torna in cima; fra due battiti il tasto puo' sbagliare
+    // destinatario solo per un istante. Durante "Passa il tasto alla musica" il battito sta fermo.
+    private static final long BATTITO_MS = 1200;
+    private boolean inPausaMusica;
+    private final Runnable battito = new Runnable() { @Override public void run() {
+        if (sessione == null) return;
+        if (!inPausaMusica) rinforza();
+        h.removeCallbacks(this);
+        h.postDelayed(this, BATTITO_MS);
+    } };
+
+    private void rinforza() {
+        try {
+            long azioni = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
+                    | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+            sessione.setPlaybackState(new PlaybackState.Builder().setActions(azioni).setState(PlaybackState.STATE_PAUSED, 0, 0f).build());
+            sessione.setPlaybackState(new PlaybackState.Builder().setActions(azioni).setState(PlaybackState.STATE_PLAYING, 0, 1f).build());
+            sessione.setActive(true);
+            if (silenzio != null && silenzio.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) silenzio.play();
+        } catch (RuntimeException e) {
+            Log.w(Voce.REGISTRO, "battito non riuscito: " + e.getClass().getSimpleName());
+        }
+    }
 
     @Override
     public void onCreate() {
@@ -85,6 +111,7 @@ public final class Ascolto extends Service {
                 .setState(PlaybackState.STATE_PLAYING, 0, 1f)
                 .build());
         tieni();
+        battito.run();
     }
 
     @Override
@@ -187,6 +214,8 @@ public final class Ascolto extends Service {
         Ascolto a = questo;
         if (a != null && a.sessione != null) {
             a.h.removeCallbacks(a.riprendi);
+            a.h.removeCallbacks(a.battito);
+            a.inPausaMusica = true;
             a.sessione.setActive(false);
             try { if (a.silenzio != null) a.silenzio.pause(); } catch (RuntimeException ignorato) { }
             a.h.postDelayed(a.riprendi, RIPRENDI_MS);
