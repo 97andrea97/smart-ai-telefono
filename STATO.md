@@ -1,5 +1,10 @@
 # Stato
 
+## App V sul servizio di Guido (30/12/2026, 9d86cf2)
+
+- Variante.java: Cose da fare apre la pagina del servizio v-guido (rete privata, porta 8460) e i promemoria leggono la lista da li'. Apk nello Scambio del 30/12. Non provata sul telefono di Guido: serve prima Tailscale sul suo telefono (passi in v-guido\STATO.md, 3b).
+- Resta: la voce dell'orologio V passa ancora dal ponte e da smart-AI di Andrea, non dal servizio di Guido (che riceve solo testo).
+
 ## Tre app: smart-AI smartwatch A, smart-AI smartwatch V, smart-AI cuffiette (29/12/2026)
 
 - **smartwatch A** (`app.smartai.telefono`, `smart-ai-smartwatch-a.apk`) e **smartwatch V** (`app.smartai.telefono.v`, `smart-ai-smartwatch-v.apk`): solo orologio, si installano sopra le vecchie. Tolta dalla A la voce dalle cuffiette (Cuffietta.java, RECORD_AUDIO, riga in Principale). Aggiorna cerca i nomi nuovi; la release porta anche le copie `smart-ai-telefono.apk` e `smart-ai-telefono-v.apk` per le app gia' installate.
