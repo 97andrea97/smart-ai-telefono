@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -46,7 +47,7 @@ public final class Principale extends Activity {
         int m = dp(20);
         l.setPadding(m, m, m, m);
 
-        TextView titolo = testo("smart-AI cuffiette", 26);
+        TextView titolo = testo("smart-AI cuffiette (" + versione() + ")", 24);
         titolo.setTypeface(null, android.graphics.Typeface.BOLD);
         l.addView(titolo);
         l.addView(testo("1. Tieni acceso Tailscale sul telefono: senza, il PC non riceve i messaggi.", 15), sotto(12));
@@ -101,8 +102,28 @@ public final class Principale extends Activity {
         fermaProva();
 
         ScrollView s = new ScrollView(this);
+        s.setClipToPadding(false);
+        final int basePad = m;
+        final LinearLayout contenuto = l;
+        s.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int top = insets.getSystemWindowInsetTop();
+                int bottom = insets.getSystemWindowInsetBottom();
+                contenuto.setPadding(basePad, basePad + top, basePad, basePad + bottom);
+                return insets;
+            }
+        });
         s.addView(l);
         setContentView(s);
+    }
+
+    private String versione() {
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v != null ? v : "?";
+        } catch (Exception e) {
+            return "?";
+        }
     }
 
     @Override
