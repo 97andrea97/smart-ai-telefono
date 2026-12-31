@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Registra dal microfono delle cuffiette Bluetooth (canale SCO) e manda il .wav al PC (29/12/2026, dall'ex Cuffietta.java
- * dell'app A). Segnale di inizio e di fine; si ferma con finisci(), dopo 2 secondi di silenzio o a 60 secondi; annulla()
+ * dell'app A). Segnale di inizio e di fine; si ferma con finisci(), dopo 4 secondi di silenzio (prima 2: tagliava le pause, 31/12/2026) o a 60 secondi; annulla()
  * butta via. Il .wav va al servizio del PC come messaggio veloce "parla e invia": POST /api/voce, la rotta della webapp,
  * che finisce in voce.ricevi come l'audio dell'orologio. Niente chiavi: il PC riconosce Andrea dal tailnet (Tailscale
  * acceso sul telefono). Una registrazione alla volta, su un filo suo.
@@ -47,7 +47,7 @@ final class Voce {
     static final String REGISTRO = "smart-AI cuffiette";
     private static final int HZ = 16000;
     private static final int FINESTRA = HZ / 10;          // 100 ms di campioni
-    private static final long MASSIMO_MS = 60000, SILENZIO_MS = 2000, ATTESA_VOCE_MS = 8000;
+    private static final long MASSIMO_MS = 60000, SILENZIO_MS = 4000, ATTESA_VOCE_MS = 8000;
     private static final String CANALE = "esiti_v2";
     private static final int NOTIFICA = 41;
 
