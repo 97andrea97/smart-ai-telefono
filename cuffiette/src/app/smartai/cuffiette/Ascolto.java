@@ -38,7 +38,7 @@ public final class Ascolto extends Service {
     static final String SPEGNI = "app.smartai.cuffiette.SPEGNI";
     private static final String CANALE = "ascolto";
     private static final int NOTIFICA = 42;
-    private static final long FINESTRA_MS = 600, RIPRENDI_MS = 1500, FINESTRA_VOL_MS = 600;
+    private static final long FINESTRA_MS = 600, RIPRENDI_MS = 1500, FINESTRA_VOL_MS = 800;
     private static final int HZ = 8000;
     private static final String AZIONE_VOLUME = "android.media.VOLUME_CHANGED_ACTION";
     private static final String EXTRA_STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE";
@@ -54,7 +54,7 @@ public final class Ascolto extends Service {
     private int conteggio, ultimoTasto;
     private boolean haMicrofono, volumeRegistrato;
     private long primoVolSuMs, ignoraVolFinoMs;
-    private int volBase = -1;
+    private int volBase = -1, streamBase = -1;
 
     static void accendi(Context c) { c.startForegroundService(new Intent(c, Ascolto.class)); }
 
@@ -84,28 +84,30 @@ public final class Ascolto extends Service {
             // A schermo acceso/bloccato con Tasti attivo ci pensa Tasti (zero doppi scatti).
             if (Tasti.attivo && pm != null && pm.isInteractive()) return;
             int stream = i.getIntExtra(EXTRA_STREAM, -1);
-            if (stream != AudioManager.STREAM_MUSIC) return;
+            if (stream != AudioManager.STREAM_MUSIC && stream != AudioManager.STREAM_RING) return;
             long ora = SystemClock.elapsedRealtime();
             if (ora < ignoraVolFinoMs) return;
             int nuovo = i.getIntExtra(EXTRA_VALORE, -1);
             int vecchio = i.getIntExtra(EXTRA_PRIMA, -1);
             AudioManager am = getSystemService(AudioManager.class);
-            int max = am != null ? am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) : -1;
+            int max = am != null ? am.getStreamMaxVolume(stream) : -1;
             boolean su = nuovo > vecchio || (max > 0 && nuovo == max && vecchio == max);
             if (!su) { primoVolSuMs = 0; return; }
-            if (primoVolSuMs > 0 && (ora - primoVolSuMs) <= FINESTRA_VOL_MS) {
+            if (primoVolSuMs > 0 && stream == streamBase && (ora - primoVolSuMs) <= FINESTRA_VOL_MS) {
                 primoVolSuMs = 0;
                 ignoraVolFinoMs = ora + 400;
                 if (am != null && volBase >= 0) {
-                    try { am.setStreamVolume(AudioManager.STREAM_MUSIC, volBase, 0); } catch (RuntimeException ignorato) { }
+                    try { am.setStreamVolume(stream, volBase, 0); } catch (RuntimeException ignorato) { }
                 }
                 volBase = -1;
+                streamBase = -1;
                 if (!Comandi.accettaVolSu2()) return;
                 if (!Voce.inCorso()) Comandi.vibra(Ascolto.this, false);
                 segnale(Comandi.VOL_SU_2, KeyEvent.KEYCODE_VOLUME_UP);
             } else {
                 primoVolSuMs = ora;
                 volBase = vecchio;
+                streamBase = stream;
             }
         }
     };
@@ -237,7 +239,13 @@ public final class Ascolto extends Service {
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .setBufferSizeInBytes(HZ * 2)
                     .build();
-            t.write(new short[HZ], 0, HZ);
+            // Campione impercettibile (-90 dB, 20 Hz) per impedire al mixer audio di sospendere lo stream come silenzio vuoto.
+            short[] buf = new short[HZ];
+            for (int i = 0; i < HZ; i += 400) {
+                buf[i] = 1;
+                if (i + 200 < HZ) buf[i + 200] = -1;
+            }
+            t.write(buf, 0, HZ);
             t.setLoopPoints(0, HZ, -1);
             return t;
         } catch (RuntimeException e) {

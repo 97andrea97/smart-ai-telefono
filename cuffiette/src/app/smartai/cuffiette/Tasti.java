@@ -1,5 +1,6 @@
 package app.smartai.cuffiette;
 
+import android.accessibilityservice.AccessibilityButtonController;
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.Intent;
@@ -23,26 +24,57 @@ public final class Tasti extends AccessibilityService {
 
     static volatile boolean attivo;
 
-    private long primoDownMs;
+    private long primoDownMs, ultimoTastinoMs;
     private boolean consumaUp;
     private int volMediaPrima = -1, volSuoneriaPrima = -1;
+    private AccessibilityButtonController.AccessibilityButtonCallback bottoneCb;
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         attivo = true;
+        registraTastino();
         Log.i(Voce.REGISTRO, "servizio tasti attivo");
+    }
+
+    private void registraTastino() {
+        try {
+            AccessibilityButtonController c = getAccessibilityButtonController();
+            if (c == null) return;
+            bottoneCb = new AccessibilityButtonController.AccessibilityButtonCallback() {
+                @Override public void onClicked(AccessibilityButtonController controller) {
+                    long ora = SystemClock.elapsedRealtime();
+                    if (ora - ultimoTastinoMs < 500) return;
+                    ultimoTastinoMs = ora;
+                    eseguiTastino();
+                }
+            };
+            c.registerAccessibilityButtonCallback(bottoneCb);
+        } catch (RuntimeException e) {
+            Log.w(Voce.REGISTRO, "tastino accessibilita' non registrato: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void deregistraTastino() {
+        if (bottoneCb == null) return;
+        try {
+            AccessibilityButtonController c = getAccessibilityButtonController();
+            if (c != null) c.unregisterAccessibilityButtonCallback(bottoneCb);
+        } catch (RuntimeException ignorato) { }
+        bottoneCb = null;
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
         attivo = false;
+        deregistraTastino();
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
         attivo = false;
+        deregistraTastino();
         super.onDestroy();
     }
 
@@ -124,6 +156,35 @@ public final class Tasti extends AccessibilityService {
         volSuoneriaPrima = -1;
     }
 
+    private void eseguiTastino() {
+        if (Comandi.inProva()) {
+            Comandi.vibra(this, false);
+            Comandi.segnala("Tastino registratore");
+            return;
+        }
+        avviaOFermaRegistrazione();
+    }
+
+    private void avviaOFermaRegistrazione() {
+        if (Voce.finisciCorrente()) return;
+        Comandi.vibra(this, false);
+        if (Ascolto.puoRegistrare()) {
+            Ascolto.registraDaEsterno();
+            return;
+        }
+        // Senza servizio microfono gia' acceso, apre Registra sopra la schermata di blocco:
+        // Android concede il microfono all'Activity in primo piano anche su Android 14 e 15.
+        try {
+            Intent i = new Intent(this, Registra.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            i.putExtra(Registra.EXTRA_SEGNALE, Comandi.VOL_SU_2);
+            startActivity(i);
+        } catch (RuntimeException e) {
+            Log.w(Voce.REGISTRO, "apertura Registra fallita: " + e.getClass().getSimpleName());
+            Voce.avvisa(this, "Impossibile avviare la registrazione", "Apri smart-AI cuffiette e riprova.");
+        }
+    }
+
     private void esegui() {
         if (!Comandi.accettaVolSu2()) return;
         if (Comandi.inProva()) {
@@ -133,23 +194,7 @@ public final class Tasti extends AccessibilityService {
         }
         String a = Comandi.azione(this, Comandi.VOL_SU_2);
         if (Comandi.REGISTRA.equals(a)) {
-            if (Voce.finisciCorrente()) return;
-            Comandi.vibra(this, false);
-            if (Ascolto.puoRegistrare()) {
-                Ascolto.registraDaEsterno();
-                return;
-            }
-            // Senza servizio microfono gia' acceso, apre Registra sopra la schermata di blocco:
-            // Android concede il microfono all'Activity in primo piano anche su Android 14 e 15.
-            try {
-                Intent i = new Intent(this, Registra.class);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-                i.putExtra(Registra.EXTRA_SEGNALE, Comandi.VOL_SU_2);
-                startActivity(i);
-            } catch (RuntimeException e) {
-                Log.w(Voce.REGISTRO, "apertura Registra fallita: " + e.getClass().getSimpleName());
-                Voce.avvisa(this, "Impossibile avviare la registrazione", "Apri smart-AI cuffiette e riprova.");
-            }
+            avviaOFermaRegistrazione();
         } else if (Comandi.LEGGI.equals(a)) {
             Comandi.vibra(this, false);
             Leggi.avvia(this, null);
