@@ -25,7 +25,7 @@ import android.widget.TextView;
  */
 public final class Principale extends Activity {
     private static final int PER_MODO = 2, PER_PROVA = 3, PER_TASTI = 4;
-    private Switch modo;
+    private Switch modo, tastino;
     private Button prova, attivaTasti, batteria;
     private TextView esito, statoTasti;
     private float d;
@@ -64,6 +64,16 @@ public final class Principale extends Activity {
         batteria.setText("Batteria senza limiti");
         batteria.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { apriBatteria(); } });
         l.addView(batteria, sotto(6));
+        tastino = new Switch(this);
+        tastino.setText("Tastino microfono flottante");
+        tastino.setTextSize(16);
+        tastino.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean acceso) {
+                Comandi.scegliTastino(Principale.this, acceso);
+                Tasti.aggiornaTastino();
+            }
+        });
+        l.addView(tastino, sotto(10));
         l.addView(testo("Volume su x2: un clic solo funziona normale; due clic rapidi avviano la registrazione (riportando il volume com'era) "
                 + "e altri due la chiudono e inviano. Con il solo servizio attivo funziona a schermo acceso e sulla schermata di blocco a consumo zero; "
                 + "per lo schermo completamente nero spento tieni accesa anche la Modalita' comandi. Su Android 13/14/15, se \"smart-AI tasto volume\" "
@@ -106,6 +116,7 @@ public final class Principale extends Activity {
         boolean tastiOk = Tasti.abilitato(this);
         statoTasti.setText(tastiOk ? "Tasto Volume su x2: attivo" : "Tasto Volume su x2: non attivo");
         attivaTasti.setText(tastiOk ? "Impostazioni Accessibilita'" : "Attiva tasto Volume su x2");
+        tastino.setChecked(Comandi.tastino(this));
         PowerManager pm = getSystemService(PowerManager.class);
         boolean libera = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
         batteria.setVisibility(libera ? View.GONE : View.VISIBLE);

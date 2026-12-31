@@ -5,16 +5,15 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.media.VolumeProvider;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
@@ -40,10 +39,6 @@ public final class Ascolto extends Service {
     private static final int NOTIFICA = 42;
     private static final long FINESTRA_MS = 600, RIPRENDI_MS = 1500, FINESTRA_VOL_MS = 800;
     private static final int HZ = 8000;
-    private static final String AZIONE_VOLUME = "android.media.VOLUME_CHANGED_ACTION";
-    private static final String EXTRA_STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE";
-    private static final String EXTRA_VALORE = "android.media.EXTRA_VOLUME_STREAM_VALUE";
-    private static final String EXTRA_PRIMA = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE";
 
     static volatile boolean acceso;
     private static Ascolto questo;                  // solo sul filo principale
@@ -52,9 +47,8 @@ public final class Ascolto extends Service {
     private MediaSession sessione;
     private AudioTrack silenzio;
     private int conteggio, ultimoTasto;
-    private boolean haMicrofono, volumeRegistrato;
-    private long primoVolSuMs, ignoraVolFinoMs;
-    private int volBase = -1, streamBase = -1;
+    private boolean haMicrofono;
+    private long primoVolSuMs;
 
     static void accendi(Context c) { c.startForegroundService(new Intent(c, Ascolto.class)); }
 
@@ -73,44 +67,54 @@ public final class Ascolto extends Service {
         a.h.post(new Runnable() { @Override public void run() { a.avviaRegistrazione(); } });
     }
 
-    // A schermo completamente spento (nero) Android spesso non consegna i tasti volume al servizio di accessibilita',
-    // ma siccome Ascolto suona silenzio su STREAM_MUSIC, Android instrada Volume su a STREAM_MUSIC e trasmette
-    // VOLUME_CHANGED_ACTION: cosi' il doppio clic funziona anche col telefono chiuso in tasca.
-    private final BroadcastReceiver volumeRec = new BroadcastReceiver() {
-        @Override public void onReceive(Context ctx, Intent i) {
-            if (i == null || !AZIONE_VOLUME.equals(i.getAction())) return;
-            if (!Comandi.inProva() && Comandi.NIENTE.equals(Comandi.azione(Ascolto.this, Comandi.VOL_SU_2))) return;
-            PowerManager pm = getSystemService(PowerManager.class);
-            // A schermo acceso/bloccato con Tasti attivo ci pensa Tasti (zero doppi scatti).
-            if (Tasti.attivo && pm != null && pm.isInteractive()) return;
-            int stream = i.getIntExtra(EXTRA_STREAM, -1);
-            if (stream != AudioManager.STREAM_MUSIC && stream != AudioManager.STREAM_RING) return;
-            long ora = SystemClock.elapsedRealtime();
-            if (ora < ignoraVolFinoMs) return;
-            int nuovo = i.getIntExtra(EXTRA_VALORE, -1);
-            int vecchio = i.getIntExtra(EXTRA_PRIMA, -1);
-            AudioManager am = getSystemService(AudioManager.class);
-            int max = am != null ? am.getStreamMaxVolume(stream) : -1;
-            boolean su = nuovo > vecchio || (max > 0 && nuovo == max && vecchio == max);
-            if (!su) { primoVolSuMs = 0; return; }
-            if (primoVolSuMs > 0 && stream == streamBase && (ora - primoVolSuMs) <= FINESTRA_VOL_MS) {
-                primoVolSuMs = 0;
-                ignoraVolFinoMs = ora + 400;
-                if (am != null && volBase >= 0) {
-                    try { am.setStreamVolume(stream, volBase, 0); } catch (RuntimeException ignorato) { }
-                }
-                volBase = -1;
-                streamBase = -1;
-                if (!Comandi.accettaVolSu2()) return;
-                if (!Voce.inCorso()) Comandi.vibra(Ascolto.this, false);
-                segnale(Comandi.VOL_SU_2, KeyEvent.KEYCODE_VOLUME_UP);
-            } else {
-                primoVolSuMs = ora;
-                volBase = vecchio;
-                streamBase = stream;
+    // A schermo completamente spento (nero) Android consegna Volume su/giu' direttamente al VolumeProvider remoto
+    // della MediaSession attiva: un clic solo regola il volume normale, due Volume su rapidi entro 800 ms avviano
+    // la registrazione (o la chiudono e inviano se gia' in corso) riportando il volume al valore di prima.
+    private void gestisciVolume(int dir) {
+        if (dir == 0) return;
+        AudioManager am = getSystemService(AudioManager.class);
+        PowerManager pm = getSystemService(PowerManager.class);
+        boolean accesoSchermo = pm != null && pm.isInteractive();
+        int flag = accesoSchermo ? AudioManager.FLAG_SHOW_UI : 0;
+
+        if (dir < 0) {
+            primoVolSuMs = 0;
+            if (am != null) {
+                try { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, flag); }
+                catch (RuntimeException ignorato) { }
+            }
+            return;
+        }
+
+        boolean volAbilitato = Comandi.inProva() || !Comandi.NIENTE.equals(Comandi.azione(this, Comandi.VOL_SU_2));
+        // A schermo acceso con Tasti attivo ci pensa Tasti: qui lasciamo passare il singolo scatto di volume.
+        if (!volAbilitato || (Tasti.attivo && accesoSchermo)) {
+            primoVolSuMs = 0;
+            if (am != null) {
+                try { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, flag); }
+                catch (RuntimeException ignorato) { }
+            }
+            return;
+        }
+
+        long ora = SystemClock.elapsedRealtime();
+        if (primoVolSuMs > 0 && (ora - primoVolSuMs) <= FINESTRA_VOL_MS) {
+            primoVolSuMs = 0;
+            if (am != null) {
+                try { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0); }
+                catch (RuntimeException ignorato) { }
+            }
+            if (!Comandi.accettaVolSu2()) return;
+            if (!Voce.inCorso()) Comandi.vibra(this, false);
+            segnale(Comandi.VOL_SU_2, KeyEvent.KEYCODE_VOLUME_UP);
+        } else {
+            primoVolSuMs = ora;
+            if (am != null) {
+                try { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, flag); }
+                catch (RuntimeException ignorato) { }
             }
         }
-    };
+    }
 
     private final Runnable conta = new Runnable() { @Override public void run() {
         int n = conteggio;
@@ -173,6 +177,11 @@ public final class Ascolto extends Service {
             @Override public void onSkipToNext() { tasto(KeyEvent.KEYCODE_MEDIA_NEXT); }
             @Override public void onSkipToPrevious() { tasto(KeyEvent.KEYCODE_MEDIA_PREVIOUS); }
         }, h);
+        sessione.setPlaybackToRemote(new VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
+            @Override public void onAdjustVolume(final int direction) {
+                h.post(new Runnable() { @Override public void run() { gestisciVolume(direction); } });
+            }
+        });
         sessione.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
@@ -180,18 +189,6 @@ public final class Ascolto extends Service {
                 .build());
         tieni();
         battito.run();
-        registraVolume();
-    }
-
-    private void registraVolume() {
-        try {
-            IntentFilter f = new IntentFilter(AZIONE_VOLUME);
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(volumeRec, f, Context.RECEIVER_EXPORTED);
-            else registerReceiver(volumeRec, f);
-            volumeRegistrato = true;
-        } catch (RuntimeException e) {
-            Log.w(Voce.REGISTRO, "ricevitore volume non registrato: " + e.getClass().getSimpleName());
-        }
     }
 
     @Override
@@ -208,10 +205,6 @@ public final class Ascolto extends Service {
         acceso = false;
         haMicrofono = false;
         if (questo == this) questo = null;
-        if (volumeRegistrato) {
-            volumeRegistrato = false;
-            try { unregisterReceiver(volumeRec); } catch (RuntimeException ignorato) { }
-        }
         h.removeCallbacksAndMessages(null);
         if (sessione != null) { sessione.setActive(false); sessione.release(); sessione = null; }
         if (silenzio != null) { try { silenzio.stop(); } catch (RuntimeException ignorato) { } silenzio.release(); silenzio = null; }

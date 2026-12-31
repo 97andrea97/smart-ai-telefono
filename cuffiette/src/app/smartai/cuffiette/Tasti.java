@@ -4,12 +4,21 @@ import android.accessibilityservice.AccessibilityButtonController;
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.ImageView;
 
 /**
  * Gesto fisico Volume su x2 (31/12/2026): servizio di accessibilita' minimo (canRetrieveWindowContent=false, non legge
@@ -23,18 +32,109 @@ public final class Tasti extends AccessibilityService {
     private static final long FINESTRA_MS = 450;
 
     static volatile boolean attivo;
+    private static Tasti istanza;
 
     private long primoDownMs, ultimoTastinoMs;
     private boolean consumaUp;
     private int volMediaPrima = -1, volSuoneriaPrima = -1;
     private AccessibilityButtonController.AccessibilityButtonCallback bottoneCb;
+    private WindowManager wm;
+    private View bolla;
+    private WindowManager.LayoutParams bollaLp;
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         attivo = true;
+        istanza = this;
         registraTastino();
+        aggiornaBolla();
         Log.i(Voce.REGISTRO, "servizio tasti attivo");
+    }
+
+    /** Chiamato da Principale quando Andrea accende o spegne lo switch del tastino microfono flottante. */
+    static void aggiornaTastino() {
+        final Tasti t = istanza;
+        if (t == null) return;
+        new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() { t.aggiornaBolla(); } });
+    }
+
+    private void aggiornaBolla() {
+        if (!Comandi.tastino(this)) { togliBolla(); return; }
+        if (bolla != null) return;
+        try {
+            wm = getSystemService(WindowManager.class);
+            if (wm == null) return;
+            final float d = getResources().getDisplayMetrics().density;
+            int lato = (int) (52 * d);
+            int pad = (int) (12 * d);
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(android.R.drawable.ic_btn_speak_now);
+            iv.setColorFilter(0xFFFFFFFF);
+            iv.setPadding(pad, pad, pad, pad);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(0xCC181D26);
+            bg.setStroke((int) (1.5f * d), 0x80FFFFFF);
+            iv.setBackground(bg);
+
+            bollaLp = new WindowManager.LayoutParams(
+                    lato, lato,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            bollaLp.gravity = Gravity.TOP | Gravity.END;
+            bollaLp.x = (int) (10 * d);
+            bollaLp.y = (int) (260 * d);
+
+            final float soglia = 10 * d;
+            iv.setOnTouchListener(new View.OnTouchListener() {
+                private float sx, sy;
+                private int ox, oy;
+                private boolean mosso;
+                @Override public boolean onTouch(View v, MotionEvent ev) {
+                    int act = ev.getActionMasked();
+                    if (act == MotionEvent.ACTION_DOWN) {
+                        sx = ev.getRawX(); sy = ev.getRawY();
+                        ox = bollaLp.x; oy = bollaLp.y;
+                        mosso = false;
+                        return true;
+                    } else if (act == MotionEvent.ACTION_MOVE) {
+                        float dx = ev.getRawX() - sx;
+                        float dy = ev.getRawY() - sy;
+                        if (Math.abs(dx) > soglia || Math.abs(dy) > soglia) mosso = true;
+                        if (mosso && wm != null && bolla != null) {
+                            bollaLp.x = Math.max(0, (int) (ox - dx));
+                            bollaLp.y = Math.max(0, (int) (oy + dy));
+                            try { wm.updateViewLayout(bolla, bollaLp); } catch (RuntimeException ignorato) { }
+                        }
+                        return true;
+                    } else if (act == MotionEvent.ACTION_UP) {
+                        if (!mosso) {
+                            long ora = SystemClock.elapsedRealtime();
+                            if (ora - ultimoTastinoMs >= 500) {
+                                ultimoTastinoMs = ora;
+                                eseguiTastino();
+                            }
+                        }
+                        return true;
+                    }
+                    return false;
+                }
+            });
+
+            wm.addView(iv, bollaLp);
+            bolla = iv;
+        } catch (RuntimeException e) {
+            Log.w(Voce.REGISTRO, "bolla non creata: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void togliBolla() {
+        if (bolla == null) return;
+        try { if (wm != null) wm.removeView(bolla); } catch (RuntimeException ignorato) { }
+        bolla = null;
+        bollaLp = null;
     }
 
     private void registraTastino() {
@@ -67,14 +167,18 @@ public final class Tasti extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         attivo = false;
+        if (istanza == this) istanza = null;
         deregistraTastino();
+        togliBolla();
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
         attivo = false;
+        if (istanza == this) istanza = null;
         deregistraTastino();
+        togliBolla();
         super.onDestroy();
     }
 

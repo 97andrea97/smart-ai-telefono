@@ -54,6 +54,11 @@ final class Comandi {
 
     static void scegliModo(Context c, boolean acceso) { pref(c).edit().putBoolean("modo", acceso).apply(); }
 
+    /** Tastino microfono flottante disegnato dal servizio Tasti (TYPE_ACCESSIBILITY_OVERLAY): acceso di serie. */
+    static boolean tastino(Context c) { return pref(c).getBoolean("tastino", true); }
+
+    static void scegliTastino(Context c, boolean acceso) { pref(c).edit().putBoolean("tastino", acceso).apply(); }
+
     /** Prova dei tasti: finche' c'e' chi ascolta, i segnali si mostrano e non si eseguono. */
     interface Prova { void ricevuto(String testo); }
 
