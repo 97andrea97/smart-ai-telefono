@@ -31,6 +31,8 @@ import android.widget.ImageView;
 public final class Tasti extends AccessibilityService {
     private static final long FINESTRA_MS = 450;
 
+    static final int STATO_PRONTO = 0, STATO_REGISTRA = 1, STATO_INVIA = 2, STATO_OK = 3, STATO_ERRORE = 4;
+
     static volatile boolean attivo;
     private static Tasti istanza;
 
@@ -40,7 +42,10 @@ public final class Tasti extends AccessibilityService {
     private AccessibilityButtonController.AccessibilityButtonCallback bottoneCb;
     private WindowManager wm;
     private View bolla;
+    private GradientDrawable bollaSfondo;
     private WindowManager.LayoutParams bollaLp;
+    private final Handler hMain = new Handler(Looper.getMainLooper());
+    private final Runnable tornaPronto = new Runnable() { @Override public void run() { coloraBolla(STATO_PRONTO); } };
 
     @Override
     protected void onServiceConnected() {
@@ -56,7 +61,29 @@ public final class Tasti extends AccessibilityService {
     static void aggiornaTastino() {
         final Tasti t = istanza;
         if (t == null) return;
-        new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() { t.aggiornaBolla(); } });
+        t.hMain.post(new Runnable() { @Override public void run() { t.aggiornaBolla(); } });
+    }
+
+    /** Aggiorna il colore della bolla flottante (chiamabile da qualunque thread, per esempio da Voce). */
+    static void statoBolla(final int stato) {
+        final Tasti t = istanza;
+        if (t == null) return;
+        t.hMain.post(new Runnable() { @Override public void run() {
+            t.hMain.removeCallbacks(t.tornaPronto);
+            t.coloraBolla(stato);
+            if (stato == STATO_OK) t.hMain.postDelayed(t.tornaPronto, 1800);
+            else if (stato == STATO_ERRORE) t.hMain.postDelayed(t.tornaPronto, 2500);
+        } });
+    }
+
+    private void coloraBolla(int stato) {
+        if (bollaSfondo == null) return;
+        int col = 0xCC181D26;
+        if (stato == STATO_REGISTRA) col = 0xE6D32F2F;
+        else if (stato == STATO_INVIA) col = 0xE61976D2;
+        else if (stato == STATO_OK) col = 0xE62E7D32;
+        else if (stato == STATO_ERRORE) col = 0xE6E65100;
+        bollaSfondo.setColor(col);
     }
 
     private void aggiornaBolla() {
@@ -76,6 +103,7 @@ public final class Tasti extends AccessibilityService {
             bg.setShape(GradientDrawable.OVAL);
             bg.setColor(0xCC181D26);
             bg.setStroke((int) (1.5f * d), 0x80FFFFFF);
+            bollaSfondo = bg;
             iv.setBackground(bg);
 
             bollaLp = new WindowManager.LayoutParams(
@@ -131,9 +159,11 @@ public final class Tasti extends AccessibilityService {
     }
 
     private void togliBolla() {
+        hMain.removeCallbacks(tornaPronto);
         if (bolla == null) return;
         try { if (wm != null) wm.removeView(bolla); } catch (RuntimeException ignorato) { }
         bolla = null;
+        bollaSfondo = null;
         bollaLp = null;
     }
 

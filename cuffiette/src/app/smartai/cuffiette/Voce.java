@@ -16,9 +16,12 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.media.ToneGenerator;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -43,7 +46,7 @@ final class Voce {
     private static final int HZ = 16000;
     private static final int FINESTRA = HZ / 10;          // 100 ms di campioni
     private static final long MASSIMO_MS = 60000, SILENZIO_MS = 2000, ATTESA_VOCE_MS = 8000;
-    private static final String CANALE = "esiti";
+    private static final String CANALE = "esiti_v2";
     private static final int NOTIFICA = 41;
 
     /** Chi mostra a che punto e' la registrazione (la schermata trasparente o la notifica di Ascolto). */
@@ -111,6 +114,7 @@ final class Voce {
         byte[] pcm = null;
         boolean cuffie = false;
         try {
+            Tasti.statoBolla(Tasti.STATO_REGISTRA);
             if (haCuffieSco(am)) {
                 mostra("Collego le cuffiette...");
                 am.setMode(AudioManager.MODE_IN_COMMUNICATION);
@@ -134,9 +138,14 @@ final class Voce {
             if (cuffie) scollegaCuffie(am);
         }
         try {
-            if (annullata) avvisa(c, "Registrazione annullata", "Non ho mandato niente.");
-            else if (pcm == null) avvisa(c, "Niente da mandare", "Non ho sentito la voce.");
-            else {
+            if (annullata) {
+                Tasti.statoBolla(Tasti.STATO_PRONTO);
+                avvisa(c, "Registrazione annullata", "Non ho mandato niente.");
+            } else if (pcm == null) {
+                Tasti.statoBolla(Tasti.STATO_ERRORE);
+                avvisa(c, "Niente da mandare", "Non ho sentito la voce.");
+            } else {
+                Tasti.statoBolla(Tasti.STATO_INVIA);
                 mostra("Mando a smart-AI...");
                 invia(wav(pcm));
             }
@@ -250,15 +259,15 @@ final class Voce {
                 }
                 double e = Math.sqrt(somma / n);
                 long t = SystemClock.elapsedRealtime() - inizio;
-                // Soglia della voce: tre volte il fondo piu' basso sentito finora, almeno 400.
+                // Soglia della voce: almeno 2,2 volte il fondo piu' basso sentito finora, minimo 250.
                 fondo = fondo < 0 ? e : Math.min(fondo, e);
-                if (t > 200 && e > Math.max(400, fondo * 3)) { voce = true; ultimaVoce = t; }
+                if (t > 200 && e > Math.max(250, fondo * 2.2)) { voce = true; ultimaVoce = t; }
                 if (voce && t - ultimaVoce >= SILENZIO_MS) break;
                 if (!voce && t >= ATTESA_VOCE_MS) break;
                 if (t >= MASSIMO_MS) break;
             }
             r.stop();
-            return (voce || basta) && out.size() > HZ ? out.toByteArray() : null;
+            return (voce || basta) && out.size() > (HZ * 4) / 5 ? out.toByteArray() : null;
         } finally {
             r.release();
         }
@@ -316,24 +325,35 @@ final class Voce {
             st = 0;
         }
         Log.i(REGISTRO, wav.length + " B, PC " + st);
-        if (st == 200) avvisa(c, "Mandato a smart-AI", "La risposta arriva nell'app smart-AI.");
-        else if (st == 0) avvisa(c, "PC non raggiunto", "Tailscale e' acceso sul telefono?");
-        else if (st == 403) avvisa(c, "Il PC rifiuta il messaggio", "Serve Tailscale col tuo account sul telefono.");
-        else if (st == 429) avvisa(c, "Troppi messaggi aperti", "Concludi quelli in attesa nell'app smart-AI.");
-        else avvisa(c, "Messaggio non mandato", "Il PC risponde " + st + ".");
+        if (st == 200) {
+            Tasti.statoBolla(Tasti.STATO_OK);
+            avvisa(c, "Mandato a smart-AI", "La risposta arriva nell'app smart-AI.");
+        } else {
+            Tasti.statoBolla(Tasti.STATO_ERRORE);
+            if (st == 0) avvisa(c, "PC non raggiunto", "Tailscale e' acceso sul telefono?");
+            else if (st == 403) avvisa(c, "Il PC rifiuta il messaggio", "Serve Tailscale col tuo account sul telefono.");
+            else if (st == 429) avvisa(c, "Troppi messaggi aperti", "Concludi quelli in attesa nell'app smart-AI.");
+            else avvisa(c, "Messaggio non mandato", "Il PC risponde " + st + ".");
+        }
     }
 
-    /** Notifica breve dell'esito, si toglie da sola. */
-    static void avvisa(Context c, String titolo, String testo) {
+    /** Notifica breve dell'esito e Toast immediato sullo schermo. */
+    static void avvisa(final Context c, final String titolo, final String testo) {
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override public void run() {
+                try { Toast.makeText(c.getApplicationContext(), titolo, Toast.LENGTH_SHORT).show(); }
+                catch (RuntimeException ignorato) { }
+            }
+        });
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel(CANALE, "Esiti", NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(CANALE, "Esiti invio", NotificationManager.IMPORTANCE_DEFAULT));
             Notification n = new Notification.Builder(c, CANALE)
                     .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                     .setContentTitle(titolo)
                     .setContentText(testo)
                     .setAutoCancel(true)
-                    .setTimeoutAfter(20000)
+                    .setTimeoutAfter(25000)
                     .build();
             nm.notify(NOTIFICA, n);
         } catch (RuntimeException e) {
