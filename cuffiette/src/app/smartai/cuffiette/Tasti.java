@@ -1,0 +1,163 @@
+package app.smartai.cuffiette;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityEvent;
+
+/**
+ * Gesto fisico Volume su x2 (31/12/2026): servizio di accessibilita' minimo (canRetrieveWindowContent=false, non legge
+ * mai lo schermo) che filtra solo KEYCODE_VOLUME_UP. Un clic solo passa subito ad Android cosi' il volume resta reattivo
+ * e funziona anche tenendo premuto; due clic rapidi entro 450 ms consumano il secondo clic, riportano il volume al
+ * valore di prima e lanciano l'azione scelta per "Volume su x2" (di serie: registra e invia a smart-AI).
+ * Funziona a schermo acceso e sulla schermata di blocco a consumo zero; per lo schermo completamente spento (nero)
+ * subentra il ricevitore di Ascolto quando la Modalita' comandi e' accesa.
+ */
+public final class Tasti extends AccessibilityService {
+    private static final long FINESTRA_MS = 450;
+
+    static volatile boolean attivo;
+
+    private long primoDownMs;
+    private boolean consumaUp;
+    private int volMediaPrima = -1, volSuoneriaPrima = -1;
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        attivo = true;
+        Log.i(Voce.REGISTRO, "servizio tasti attivo");
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        attivo = false;
+        return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onDestroy() {
+        attivo = false;
+        super.onDestroy();
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) { }
+
+    @Override
+    public void onInterrupt() { }
+
+    /** true se il servizio di accessibilita' risulta attivo (o abilitato nelle impostazioni di Android). */
+    static boolean abilitato(Context c) {
+        if (attivo) return true;
+        try {
+            String s = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (s == null) return false;
+            String pkg = c.getPackageName();
+            return s.contains(pkg + "/" + Tasti.class.getName()) || s.contains(pkg + "/.Tasti");
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    @Override
+    protected boolean onKeyEvent(KeyEvent e) {
+        if (e == null || e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP) return false;
+        if (!Comandi.inProva() && Comandi.NIENTE.equals(Comandi.azione(this, Comandi.VOL_SU_2))) return false;
+
+        int azione = e.getAction();
+        if (azione == KeyEvent.ACTION_UP) {
+            if (consumaUp) {
+                consumaUp = false;
+                return true;
+            }
+            return false;
+        }
+        if (azione != KeyEvent.ACTION_DOWN) return false;
+
+        // Pressione prolungata: l'utente sta alzando il volume, non e' un doppio clic.
+        if (e.getRepeatCount() > 0) {
+            primoDownMs = 0;
+            return false;
+        }
+
+        long ora = SystemClock.elapsedRealtime();
+        if (primoDownMs > 0 && (ora - primoDownMs) <= FINESTRA_MS) {
+            primoDownMs = 0;
+            consumaUp = true;
+            ripristinaVolume();
+            esegui();
+            return true;
+        }
+
+        primoDownMs = ora;
+        salvaVolume();
+        return false;
+    }
+
+    private void salvaVolume() {
+        try {
+            AudioManager am = getSystemService(AudioManager.class);
+            if (am == null) return;
+            volMediaPrima = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            volSuoneriaPrima = am.getStreamVolume(AudioManager.STREAM_RING);
+        } catch (RuntimeException ignorato) { }
+    }
+
+    /** Riporta giu' di uno scatto lo stream che il primo clic ha appena alzato, senza mostrare la barra del volume. */
+    private void ripristinaVolume() {
+        try {
+            AudioManager am = getSystemService(AudioManager.class);
+            if (am == null) return;
+            if (volMediaPrima >= 0 && am.getStreamVolume(AudioManager.STREAM_MUSIC) > volMediaPrima) {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, volMediaPrima, 0);
+            } else if (volSuoneriaPrima >= 0 && am.getStreamVolume(AudioManager.STREAM_RING) > volSuoneriaPrima) {
+                am.setStreamVolume(AudioManager.STREAM_RING, volSuoneriaPrima, 0);
+            }
+        } catch (RuntimeException ignorato) { }
+        volMediaPrima = -1;
+        volSuoneriaPrima = -1;
+    }
+
+    private void esegui() {
+        if (!Comandi.accettaVolSu2()) return;
+        if (Comandi.inProva()) {
+            Comandi.vibra(this, false);
+            Comandi.segnala("Volume su x2 (tasto fisico)");
+            return;
+        }
+        String a = Comandi.azione(this, Comandi.VOL_SU_2);
+        if (Comandi.REGISTRA.equals(a)) {
+            if (Voce.finisciCorrente()) return;
+            Comandi.vibra(this, false);
+            if (Ascolto.puoRegistrare()) {
+                Ascolto.registraDaEsterno();
+                return;
+            }
+            // Senza servizio microfono gia' acceso, apre Registra sopra la schermata di blocco:
+            // Android concede il microfono all'Activity in primo piano anche su Android 14 e 15.
+            try {
+                Intent i = new Intent(this, Registra.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                i.putExtra(Registra.EXTRA_SEGNALE, Comandi.VOL_SU_2);
+                startActivity(i);
+            } catch (RuntimeException e) {
+                Log.w(Voce.REGISTRO, "apertura Registra fallita: " + e.getClass().getSimpleName());
+                Voce.avvisa(this, "Impossibile avviare la registrazione", "Apri smart-AI cuffiette e riprova.");
+            }
+        } else if (Comandi.LEGGI.equals(a)) {
+            Comandi.vibra(this, false);
+            Leggi.avvia(this, null);
+        } else if (Comandi.ANNULLA.equals(a)) {
+            Comandi.vibra(this, true);
+            if (!Voce.annullaCorrente()) Leggi.fermaCorrente();
+        } else if (Comandi.MUSICA.equals(a)) {
+            Ascolto.allaMusica(this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        }
+    }
+}

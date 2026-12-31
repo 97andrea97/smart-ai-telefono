@@ -2,8 +2,12 @@ package app.smartai.cuffiette;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -20,10 +24,10 @@ import android.widget.TextView;
  * segnale delle cuffiette (salvato subito nelle preferenze) e la prova dei tasti, che mostra cosa mandano le cuffiette.
  */
 public final class Principale extends Activity {
-    private static final int PER_MODO = 2, PER_PROVA = 3;
+    private static final int PER_MODO = 2, PER_PROVA = 3, PER_TASTI = 4;
     private Switch modo;
-    private Button prova;
-    private TextView esito;
+    private Button prova, attivaTasti, batteria;
+    private TextView esito, statoTasti;
     private float d;
 
     private final CompoundButton.OnCheckedChangeListener cambiaModo = new CompoundButton.OnCheckedChangeListener() {
@@ -46,8 +50,24 @@ public final class Principale extends Activity {
         titolo.setTypeface(null, android.graphics.Typeface.BOLD);
         l.addView(titolo);
         l.addView(testo("1. Tieni acceso Tailscale sul telefono: senza, il PC non riceve i messaggi.", 15), sotto(12));
-        l.addView(testo("2. Alla prima pressione lunga sulle cuffiette Android chiede quale app usare: scegli smart-AI cuffiette e Sempre.", 15), sotto(6));
-        l.addView(testo("3. Per cambiare i comandi scegli qui sotto l'azione di ogni segnale; vale subito. I tasti diversi dalla pressione lunga servono la Modalita' comandi accesa.", 15), sotto(6));
+        l.addView(testo("2. Per Volume su x2 (anche a schermo bloccato): attiva il servizio \"smart-AI tasto volume\" qui sotto e consenti il microfono.", 15), sotto(6));
+        l.addView(testo("3. Per le cuffiette: alla prima pressione lunga scegli smart-AI cuffiette e Sempre; i tasti multimediali usano la Modalita' comandi.", 15), sotto(6));
+
+        statoTasti = testo("", 16);
+        statoTasti.setTypeface(null, android.graphics.Typeface.BOLD);
+        l.addView(statoTasti, sotto(18));
+        attivaTasti = new Button(this);
+        attivaTasti.setText("Attiva tasto Volume su x2");
+        attivaTasti.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { chiediPoi(PER_TASTI); } });
+        l.addView(attivaTasti, sotto(6));
+        batteria = new Button(this);
+        batteria.setText("Batteria senza limiti");
+        batteria.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { apriBatteria(); } });
+        l.addView(batteria, sotto(6));
+        l.addView(testo("Volume su x2: un clic solo funziona normale; due clic rapidi avviano la registrazione (riportando il volume com'era) "
+                + "e altri due la chiudono e inviano. Con il solo servizio attivo funziona a schermo acceso e sulla schermata di blocco a consumo zero; "
+                + "per lo schermo completamente nero spento tieni accesa anche la Modalita' comandi. Su Android 13/14/15, se \"smart-AI tasto volume\" "
+                + "e' grigio in Accessibilita': Informazioni app, menu in alto a destra, Consenti impostazioni con limitazioni.", 13), sotto(6));
 
         modo = new Switch(this);
         modo.setText("Modalita' comandi");
@@ -83,6 +103,12 @@ public final class Principale extends Activity {
         modo.setChecked(acceso);
         modo.setOnCheckedChangeListener(cambiaModo);
         if (acceso && !Ascolto.acceso) Ascolto.accendi(this);   // per esempio dopo un riavvio del telefono
+        boolean tastiOk = Tasti.abilitato(this);
+        statoTasti.setText(tastiOk ? "Tasto Volume su x2: attivo" : "Tasto Volume su x2: non attivo");
+        attivaTasti.setText(tastiOk ? "Impostazioni Accessibilita'" : "Attiva tasto Volume su x2");
+        PowerManager pm = getSystemService(PowerManager.class);
+        boolean libera = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        batteria.setVisibility(libera ? View.GONE : View.VISIBLE);
     }
 
     // La prova finisce quando la schermata non si vede piu' (la schermata trasparente della pressione lunga non la copre).
@@ -129,19 +155,32 @@ public final class Principale extends Activity {
         if (cosa == PER_MODO) {
             Comandi.scegliModo(this, true);
             if (!Ascolto.acceso) Ascolto.accendi(this);
+        } else if (cosa == PER_TASTI) {
+            try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+            catch (RuntimeException e) { esito.setText("Apri Impostazioni > Accessibilita' > smart-AI tasto volume."); }
         } else if (cosa == PER_PROVA) {
             Comandi.prova = new Comandi.Prova() { @Override public void ricevuto(final String t) {
                 runOnUiThread(new Runnable() { @Override public void run() { esito.setText("Ricevuto: " + t); } });
             } };
             prova.setText("Fine prova");
-            esito.setText("Premi un tasto delle cuffiette o fai la pressione lunga...");
+            esito.setText("Premi Volume su x2, un tasto delle cuffiette o fai la pressione lunga...");
             if (!Ascolto.acceso) Ascolto.accendi(this);
+        }
+    }
+
+    private void apriBatteria() {
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (RuntimeException e) {
+            try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+            catch (RuntimeException ignorato) { }
         }
     }
 
     private void fermaProva() {
         Comandi.prova = null;
-        prova.setText("Prova: premi un tasto delle cuffiette");
+        prova.setText("Prova: premi Volume su x2 o un tasto cuffiette");
         if (!Comandi.modo(this) && Ascolto.acceso) Ascolto.spegni(this);
     }
 

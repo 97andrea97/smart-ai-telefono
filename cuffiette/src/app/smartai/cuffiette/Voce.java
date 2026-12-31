@@ -16,6 +16,7 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.media.ToneGenerator;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -105,32 +106,74 @@ final class Voce {
 
     private void lavora() {
         AudioManager am = c.getSystemService(AudioManager.class);
+        PowerManager.WakeLock sveglio = prendiSveglio();
         ToneGenerator tono = null;
         byte[] pcm = null;
-        mostra("Collego le cuffiette...");
+        boolean cuffie = false;
         try {
-            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            boolean cuffie = collegaCuffie(am);
-            try { tono = new ToneGenerator(AudioManager.STREAM_VOICE_CALL, 90); } catch (RuntimeException x) { tono = null; }
+            if (haCuffieSco(am)) {
+                mostra("Collego le cuffiette...");
+                am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                cuffie = collegaCuffie(am);
+                if (!cuffie) scollegaCuffie(am);
+            }
+            int streamTono = cuffie ? AudioManager.STREAM_VOICE_CALL : AudioManager.STREAM_MUSIC;
+            try { tono = new ToneGenerator(streamTono, cuffie ? 90 : 75); } catch (RuntimeException x) { tono = null; }
             if (tono != null) tono.startTone(ToneGenerator.TONE_PROP_BEEP, 150);
             Thread.sleep(250);
-            mostra(cuffie ? "Ascolto. Tocca per finire" : "Ascolto dal telefono. Tocca per finire");
-            pcm = registra(am);
+            mostra(cuffie ? "Ascolto. Tocca per finire" : "Ascolto dal telefono. Volume su x2 o tocca per finire");
+            pcm = registra(am, cuffie);
             if (tono != null) tono.startTone(annullata ? ToneGenerator.TONE_PROP_NACK : ToneGenerator.TONE_PROP_ACK, 200);
-            Thread.sleep(350);
+            if (!cuffie) Comandi.vibra(c, true);
+            Thread.sleep(300);
         } catch (Exception e) {
             Log.w(REGISTRO, "errore " + e.getClass().getSimpleName());
             pcm = null;
         } finally {
             if (tono != null) tono.release();
-            scollegaCuffie(am);
+            if (cuffie) scollegaCuffie(am);
         }
-        if (annullata) avvisa(c, "Registrazione annullata", "Non ho mandato niente.");
-        else if (pcm == null) avvisa(c, "Niente da mandare", "Non ho sentito la voce.");
-        else {
-            mostra("Mando a smart-AI...");
-            invia(wav(pcm));
+        try {
+            if (annullata) avvisa(c, "Registrazione annullata", "Non ho mandato niente.");
+            else if (pcm == null) avvisa(c, "Niente da mandare", "Non ho sentito la voce.");
+            else {
+                mostra("Mando a smart-AI...");
+                invia(wav(pcm));
+            }
+        } finally {
+            if (sveglio != null) {
+                try { if (sveglio.isHeld()) sveglio.release(); } catch (RuntimeException ignorato) { }
+            }
         }
+    }
+
+    /** Tiene sveglio il processore durante registrazione e invio anche a schermo spento (timeout di sicurezza 95 s). */
+    private PowerManager.WakeLock prendiSveglio() {
+        try {
+            PowerManager pm = c.getSystemService(PowerManager.class);
+            if (pm == null) return null;
+            PowerManager.WakeLock w = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "smartai:voce");
+            w.setReferenceCounted(false);
+            w.acquire(MASSIMO_MS + 35000);
+            return w;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** true se c'e' almeno un microfono Bluetooth SCO collegato (evita MODE_IN_COMMUNICATION sul telefono da solo). */
+    private static boolean haCuffieSco(AudioManager am) {
+        if (am == null) return false;
+        if (Build.VERSION.SDK_INT >= 31) {
+            for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return true;
+            }
+            return false;
+        }
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return true;
+        }
+        return false;
     }
 
     /** true se l'audio passa dalle cuffiette Bluetooth (canale SCO). */
@@ -174,14 +217,21 @@ final class Voce {
     }
 
     /** PCM 16 bit little endian a 16 kHz, oppure null se non c'era voce. */
-    private byte[] registra(AudioManager am) {
+    private byte[] registra(AudioManager am, boolean cuffie) {
         int min = AudioRecord.getMinBufferSize(HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        AudioRecord r = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, HZ, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, Math.max(min, HZ * 2));
+        int buf = Math.max(min, HZ * 2);
+        int sorgente = cuffie ? MediaRecorder.AudioSource.VOICE_COMMUNICATION : MediaRecorder.AudioSource.VOICE_RECOGNITION;
+        AudioRecord r = new AudioRecord(sorgente, HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
+        if (r.getState() != AudioRecord.STATE_INITIALIZED && !cuffie) {
+            r.release();
+            r = new AudioRecord(MediaRecorder.AudioSource.MIC, HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
+        }
         try {
             if (r.getState() != AudioRecord.STATE_INITIALIZED) { Log.w(REGISTRO, "microfono non disponibile"); return null; }
-            for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
-                if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { r.setPreferredDevice(d); break; }
+            if (cuffie) {
+                for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+                    if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { r.setPreferredDevice(d); break; }
+                }
             }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             short[] f = new short[FINESTRA];

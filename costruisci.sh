@@ -46,6 +46,7 @@ case "$VARIANTE" in
     grep -q 'android:label="smart-AI cuffiette"' "$MANIFESTO"
     grep -q 'cuffiette.Registra' "$MANIFESTO"
     grep -q 'cuffiette.Ascolto' "$MANIFESTO"
+    grep -q 'cuffiette.Tasti' "$MANIFESTO"
     # Niente orologio: ne' ricerca e collegamento Bluetooth del ponte, ne' il suo servizio, ne' classi dell'app A.
     if grep -q 'BLUETOOTH_SCAN\|BLUETOOTH_CONNECT\|connectedDevice\|bluetooth_le\|telefono\.' "$MANIFESTO"; then
       echo "manifesto cuffiette con parti dell'orologio" >&2; exit 1
@@ -57,9 +58,15 @@ if [ "$VARIANTE" != c ] && grep -q 'Cuffietta\|RECORD_AUDIO\|VOICE_COMMAND' "$MA
   echo "manifesto dell'orologio con parti delle cuffiette" >&2; exit 1
 fi
 
-# 1. Manifesto (nessuna risorsa: la schermata e' fatta nel codice, l'icona e' di Android).
+# 1. Manifesto (risorse XML solo per la variante c: configurazione del servizio di accessibilita' Tasti).
+RISORSE=()
+if [ "$VARIANTE" = c ] && [ -d cuffiette/res ]; then
+  "$ATTREZZI/aapt2" compile --dir cuffiette/res -o "$L/res.zip"
+  RISORSE=("$L/res.zip")
+fi
 "$ATTREZZI/aapt2" link -o "$L/base.apk" -I "$ANDROID" --manifest "$MANIFESTO" \
-  --min-sdk-version 26 --target-sdk-version 35 --version-code "$NUMERO" --version-name "$NOME"
+  --min-sdk-version 26 --target-sdk-version 35 --version-code "$NUMERO" --version-name "$NOME" \
+  "${RISORSE[@]}"
 
 # 2. Codice Java, poi in formato Android (dex).
 javac -source 8 -target 8 -bootclasspath "$ANDROID" -encoding UTF-8 -Xlint:-options -d "$L/classi" \

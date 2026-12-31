@@ -9,6 +9,9 @@
     <!-- Android 11 e prima: il canale audio delle cuffiette (startBluetoothSco). Nessuna ricerca di dispositivi. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Modalita' comandi (Ascolto.java): servizio in primo piano che tiene i tasti multimediali e registra se serve. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -32,7 +35,8 @@
              VOICE_SEARCH_HANDS_FREE: l'azione scelta per "Gesto assistente" (di serie registra e manda la voce al PC). -->
         <activity android:name="app.smartai.cuffiette.Registra" android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:launchMode="singleInstance"
-            android:taskAffinity="" android:excludeFromRecents="true">
+            android:taskAffinity="" android:excludeFromRecents="true"
+            android:showWhenLocked="true" android:turnScreenOn="true">
             <intent-filter>
                 <action android:name="android.intent.action.VOICE_COMMAND" />
                 <action android:name="android.speech.action.VOICE_SEARCH_HANDS_FREE" />
@@ -46,6 +50,19 @@
 
         <service android:name="app.smartai.cuffiette.Ascolto" android:exported="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
+
+        <!-- Tasto fisico Volume su x2 (Tasti.java): filtra solo i tasti volume, non legge mai lo schermo. -->
+        <service android:name="app.smartai.cuffiette.Tasti"
+            android:label="smart-AI tasto volume"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/tasti" />
+        </service>
     </application>
 
     <!-- Android 11 e dopo: per leggere le risposte serve vedere il motore di sintesi vocale installato. -->

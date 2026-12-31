@@ -2,6 +2,10 @@ package app.smartai.cuffiette;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 
 /**
  * I comandi delle cuffiette (29/12/2026): per ogni segnale che arriva al telefono, l'azione scelta da Andrea nell'app,
@@ -11,11 +15,13 @@ import android.content.SharedPreferences;
 final class Comandi {
     private Comandi() { }
 
-    static final String ASSISTENTE = "assistente", PP1 = "pp1", PP2 = "pp2", PP3 = "pp3", AVANTI = "avanti", INDIETRO = "indietro";
-    static final String[] SEGNALI = {ASSISTENTE, PP1, PP2, PP3, AVANTI, INDIETRO};
-    static final String[] NOMI_SEGNALI = {"Gesto assistente", "Play/Pausa x1", "Play/Pausa x2", "Play/Pausa x3", "Avanti", "Indietro"};
-    // Valori iniziali prudenti: il tocco singolo e i salti restano alla musica.
-    private static final String[] INIZIALI = {"registra", "musica", "registra", "leggi", "musica", "musica"};
+    static final String VOL_SU_2 = "vol_su_2", ASSISTENTE = "assistente", PP1 = "pp1", PP2 = "pp2", PP3 = "pp3",
+            AVANTI = "avanti", INDIETRO = "indietro";
+    static final String[] SEGNALI = {VOL_SU_2, ASSISTENTE, PP1, PP2, PP3, AVANTI, INDIETRO};
+    static final String[] NOMI_SEGNALI = {"Volume su x2", "Gesto assistente", "Play/Pausa x1", "Play/Pausa x2",
+            "Play/Pausa x3", "Avanti", "Indietro"};
+    // Valori iniziali prudenti: il tocco singolo e i salti restano alla musica; Volume su x2 registra.
+    private static final String[] INIZIALI = {"registra", "registra", "musica", "registra", "leggi", "musica", "musica"};
 
     static final String NIENTE = "niente", REGISTRA = "registra", LEGGI = "leggi", ANNULLA = "annulla", MUSICA = "musica";
     static final String[] AZIONI = {NIENTE, REGISTRA, LEGGI, ANNULLA, MUSICA};
@@ -58,5 +64,31 @@ final class Comandi {
     static void segnala(String testo) {
         Prova p = prova;
         if (p != null) p.ricevuto(testo);
+    }
+
+    private static long ultimoVolSu2Ms;
+
+    /** Debounce condiviso fra Tasti e Ascolto: evita che lo stesso doppio clic scatti due volte sullo stesso telefono. */
+    static synchronized boolean accettaVolSu2() {
+        long ora = android.os.SystemClock.elapsedRealtime();
+        if (ora - ultimoVolSu2Ms < 800) return false;
+        ultimoVolSu2Ms = ora;
+        return true;
+    }
+
+    /** Impulso tattile breve (singolo all'avvio, doppio alla chiusura): si sente in mano anche senza guardare lo schermo. */
+    static void vibra(Context c, boolean doppia) {
+        try {
+            Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = c.getSystemService(VibratorManager.class);
+                v = vm != null ? vm.getDefaultVibrator() : null;
+            } else {
+                v = c.getSystemService(Vibrator.class);
+            }
+            if (v == null || !v.hasVibrator()) return;
+            if (doppia) v.vibrate(VibrationEffect.createWaveform(new long[] {0, 25, 55, 25}, -1));
+            else v.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE));
+        } catch (RuntimeException ignorato) { }
     }
 }

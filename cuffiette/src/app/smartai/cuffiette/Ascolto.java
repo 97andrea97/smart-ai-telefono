@@ -5,8 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
@@ -19,6 +21,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 
@@ -34,8 +38,12 @@ public final class Ascolto extends Service {
     static final String SPEGNI = "app.smartai.cuffiette.SPEGNI";
     private static final String CANALE = "ascolto";
     private static final int NOTIFICA = 42;
-    private static final long FINESTRA_MS = 600, RIPRENDI_MS = 1500;
+    private static final long FINESTRA_MS = 600, RIPRENDI_MS = 1500, FINESTRA_VOL_MS = 600;
     private static final int HZ = 8000;
+    private static final String AZIONE_VOLUME = "android.media.VOLUME_CHANGED_ACTION";
+    private static final String EXTRA_STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE";
+    private static final String EXTRA_VALORE = "android.media.EXTRA_VOLUME_STREAM_VALUE";
+    private static final String EXTRA_PRIMA = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE";
 
     static volatile boolean acceso;
     private static Ascolto questo;                  // solo sul filo principale
@@ -44,10 +52,63 @@ public final class Ascolto extends Service {
     private MediaSession sessione;
     private AudioTrack silenzio;
     private int conteggio, ultimoTasto;
+    private boolean haMicrofono, volumeRegistrato;
+    private long primoVolSuMs, ignoraVolFinoMs;
+    private int volBase = -1;
 
     static void accendi(Context c) { c.startForegroundService(new Intent(c, Ascolto.class)); }
 
     static void spegni(Context c) { c.stopService(new Intent(c, Ascolto.class)); }
+
+    /** true se Ascolto e' acceso col tipo microfono: puo' registrare subito senza aprire schermate. */
+    static boolean puoRegistrare() {
+        Ascolto a = questo;
+        return acceso && a != null && a.haMicrofono;
+    }
+
+    /** Avvia la registrazione usando il servizio microfono gia' attivo (chiamabile da Tasti). */
+    static void registraDaEsterno() {
+        final Ascolto a = questo;
+        if (a == null) return;
+        a.h.post(new Runnable() { @Override public void run() { a.avviaRegistrazione(); } });
+    }
+
+    // A schermo completamente spento (nero) Android spesso non consegna i tasti volume al servizio di accessibilita',
+    // ma siccome Ascolto suona silenzio su STREAM_MUSIC, Android instrada Volume su a STREAM_MUSIC e trasmette
+    // VOLUME_CHANGED_ACTION: cosi' il doppio clic funziona anche col telefono chiuso in tasca.
+    private final BroadcastReceiver volumeRec = new BroadcastReceiver() {
+        @Override public void onReceive(Context ctx, Intent i) {
+            if (i == null || !AZIONE_VOLUME.equals(i.getAction())) return;
+            if (!Comandi.inProva() && Comandi.NIENTE.equals(Comandi.azione(Ascolto.this, Comandi.VOL_SU_2))) return;
+            PowerManager pm = getSystemService(PowerManager.class);
+            // A schermo acceso/bloccato con Tasti attivo ci pensa Tasti (zero doppi scatti).
+            if (Tasti.attivo && pm != null && pm.isInteractive()) return;
+            int stream = i.getIntExtra(EXTRA_STREAM, -1);
+            if (stream != AudioManager.STREAM_MUSIC) return;
+            long ora = SystemClock.elapsedRealtime();
+            if (ora < ignoraVolFinoMs) return;
+            int nuovo = i.getIntExtra(EXTRA_VALORE, -1);
+            int vecchio = i.getIntExtra(EXTRA_PRIMA, -1);
+            AudioManager am = getSystemService(AudioManager.class);
+            int max = am != null ? am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) : -1;
+            boolean su = nuovo > vecchio || (max > 0 && nuovo == max && vecchio == max);
+            if (!su) { primoVolSuMs = 0; return; }
+            if (primoVolSuMs > 0 && (ora - primoVolSuMs) <= FINESTRA_VOL_MS) {
+                primoVolSuMs = 0;
+                ignoraVolFinoMs = ora + 400;
+                if (am != null && volBase >= 0) {
+                    try { am.setStreamVolume(AudioManager.STREAM_MUSIC, volBase, 0); } catch (RuntimeException ignorato) { }
+                }
+                volBase = -1;
+                if (!Comandi.accettaVolSu2()) return;
+                if (!Voce.inCorso()) Comandi.vibra(Ascolto.this, false);
+                segnale(Comandi.VOL_SU_2, KeyEvent.KEYCODE_VOLUME_UP);
+            } else {
+                primoVolSuMs = ora;
+                volBase = vecchio;
+            }
+        }
+    };
 
     private final Runnable conta = new Runnable() { @Override public void run() {
         int n = conteggio;
@@ -117,6 +178,18 @@ public final class Ascolto extends Service {
                 .build());
         tieni();
         battito.run();
+        registraVolume();
+    }
+
+    private void registraVolume() {
+        try {
+            IntentFilter f = new IntentFilter(AZIONE_VOLUME);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(volumeRec, f, Context.RECEIVER_EXPORTED);
+            else registerReceiver(volumeRec, f);
+            volumeRegistrato = true;
+        } catch (RuntimeException e) {
+            Log.w(Voce.REGISTRO, "ricevitore volume non registrato: " + e.getClass().getSimpleName());
+        }
     }
 
     @Override
@@ -131,7 +204,12 @@ public final class Ascolto extends Service {
     @Override
     public void onDestroy() {
         acceso = false;
+        haMicrofono = false;
         if (questo == this) questo = null;
+        if (volumeRegistrato) {
+            volumeRegistrato = false;
+            try { unregisterReceiver(volumeRec); } catch (RuntimeException ignorato) { }
+        }
         h.removeCallbacksAndMessages(null);
         if (sessione != null) { sessione.setActive(false); sessione.release(); sessione = null; }
         if (silenzio != null) { try { silenzio.stop(); } catch (RuntimeException ignorato) { } silenzio.release(); silenzio = null; }
@@ -194,13 +272,7 @@ public final class Ascolto extends Service {
         if (Comandi.inProva()) { Comandi.segnala(Comandi.nome(s) + " (" + KeyEvent.keyCodeToString(k) + ")"); return; }
         String a = Comandi.azione(this, s);
         if (Comandi.REGISTRA.equals(a)) {
-            if (!Voce.finisciCorrente()) {
-                Voce.avvia(this, new Voce.Stato() { @Override public void mostra(final String t) {
-                    h.post(new Runnable() { @Override public void run() { aggiornaNotifica(t); } });
-                } }, new Runnable() { @Override public void run() {
-                    h.post(new Runnable() { @Override public void run() { aggiornaNotifica(null); } });
-                } });
-            }
+            if (!Voce.finisciCorrente()) avviaRegistrazione();
         } else if (Comandi.LEGGI.equals(a)) {
             Leggi.avvia(this, null);
         } else if (Comandi.ANNULLA.equals(a)) {
@@ -208,6 +280,14 @@ public final class Ascolto extends Service {
         } else if (Comandi.MUSICA.equals(a)) {
             allaMusica(this, k);
         }
+    }
+
+    private void avviaRegistrazione() {
+        Voce.avvia(this, new Voce.Stato() { @Override public void mostra(final String t) {
+            h.post(new Runnable() { @Override public void run() { aggiornaNotifica(t); } });
+        } }, new Runnable() { @Override public void run() {
+            h.post(new Runnable() { @Override public void run() { aggiornaNotifica(null); } });
+        } });
     }
 
     /**
@@ -259,13 +339,15 @@ public final class Ascolto extends Service {
         if (Build.VERSION.SDK_INT >= 30) {
             int tipo = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
             if (Voce.microfono(this)) {
-                try { startForeground(NOTIFICA, n, tipo | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); return; }
+                try { startForeground(NOTIFICA, n, tipo | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); haMicrofono = true; return; }
                 catch (RuntimeException e) { Log.w(Voce.REGISTRO, "servizio senza microfono: " + e.getClass().getSimpleName()); }
             }
             startForeground(NOTIFICA, n, tipo);
         } else if (Build.VERSION.SDK_INT >= 29) {
+            haMicrofono = Voce.microfono(this);
             startForeground(NOTIFICA, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
+            haMicrofono = Voce.microfono(this);
             startForeground(NOTIFICA, n);
         }
     }

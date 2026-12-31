@@ -1,5 +1,13 @@
 # Stato
 
+## Tasto Volume su x2 anche a schermo bloccato (31/12/2026)
+
+- **smart-AI cuffiette** (`cuffiette/`): nuovo gesto `Volume su x2` (di serie: Registra e invia a smart-AI; configurabile come gli altri comandi e verificabile col tasto Prova).
+- **Schermo acceso e schermata di blocco (consumo zero)**: `Tasti.java` (`AccessibilityService` minimo con `canRetrieveWindowContent="false"`, `res/xml/tasti.xml`, compilato da `costruisci.sh` con `aapt2 compile`). Un clic solo passa subito al sistema (volume normale e pressione prolungata invariati); due clic rapidi entro 450 ms consumano il secondo, riportano il volume al valore di prima e avviano la registrazione (o la chiudono se gia' in corso). Se `Modalita' comandi` e' spenta, apre `Registra` sopra il blocco schermo (`showWhenLocked` + `turnScreenOn`, cosi' Android 14/15 concede il microfono senza servizio continuo); se e' accesa col microfono, registra direttamente in background.
+- **Schermo completamente spento (nero)**: `Ascolto.java` (con `Modalita' comandi` accesa) ascolta `VOLUME_CHANGED_ACTION` su `STREAM_MUSIC`, rileva il doppio aumento entro 600 ms, ripristina il volume e avvia la registrazione; debounce condiviso in `Comandi.accettaVolSu2()` contro doppi scatti.
+- **Microfono telefono e vibrazione**: `Voce.java` usa `PARTIAL_WAKE_LOCK` (timeout 95 s, rilasciato nel `finally`), evita `MODE_IN_COMMUNICATION` quando non ci sono cuffiette SCO (usa `VOICE_RECOGNITION` con ripiego su `MIC`, bip su `STREAM_MUSIC` e vibrazione breve di inizio/fine). In `Principale.java`: stato del servizio `smart-AI tasto volume`, tasto per aprirlo in Accessibilita' e tasto `Batteria senza limiti`.
+- Da provare sul Motorola di Andrea: sblocco "Impostazioni con limitazioni" (se richiesto da Android 13/14/15), attivazione `smart-AI tasto volume`, doppio clic Volume su da schermo bloccato e (con Modalita' comandi accesa) da schermo spento.
+
 ## App V sul servizio di Guido (30/12/2026, 9d86cf2)
 
 - Variante.java: Cose da fare apre la pagina del servizio v-guido (rete privata, porta 8460) e i promemoria leggono la lista da li'. Apk nello Scambio del 30/12. Non provata sul telefono di Guido: serve prima Tailscale sul suo telefono (passi in v-guido\STATO.md, 3b).

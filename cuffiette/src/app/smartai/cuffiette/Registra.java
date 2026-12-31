@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -23,6 +24,8 @@ import android.widget.TextView;
  * Finito, la schermata si chiude e non resta niente acceso.
  */
 public final class Registra extends Activity {
+    static final String EXTRA_SEGNALE = "segnale";
+
     private TextView scritta;
     private Voce mia;
     private boolean legge;
@@ -30,7 +33,11 @@ public final class Registra extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         float d = getResources().getDisplayMetrics().density;
         scritta = new TextView(this);
         scritta.setTextColor(0xFFF2F4F7);
@@ -59,12 +66,14 @@ public final class Registra extends Activity {
     }
 
     private void gesto() {
+        String s = getIntent() != null ? getIntent().getStringExtra(EXTRA_SEGNALE) : null;
+        if (s == null) s = Comandi.ASSISTENTE;
         if (Comandi.inProva()) {
-            Comandi.segnala("Gesto assistente (" + getIntent().getAction() + ")");
+            Comandi.segnala(Comandi.nome(s) + " (" + getIntent().getAction() + ")");
             finish();
             return;
         }
-        String a = Comandi.azione(this, Comandi.ASSISTENTE);
+        String a = Comandi.azione(this, s);
         if (Comandi.REGISTRA.equals(a)) {
             if (Voce.finisciCorrente()) { finish(); return; }   // registrazione gia' in corso (da Ascolto): la chiude
             if (Voce.microfono(this)) parti(); else spiega();
