@@ -25,7 +25,7 @@ import java.util.Locale;
  * "Leggi l'ultima risposta di smart-AI" (29/12/2026): GET /api/voce del PC, sola lettura, la stessa che usa la webapp
  * (pc\servizio.mjs: elenco dei messaggi, il piu' recente per primo, con il campo risposta); la prima risposta non vuota
  * la legge la sintesi vocale del telefono in italiano, sull'uscita audio attiva (le cuffiette, se collegate). La musica
- * si abbassa mentre legge. Una seconda richiesta mentre legge la ferma.
+ * va in pausa mentre legge e riparte dopo. Una seconda richiesta mentre legge la ferma.
  */
 final class Leggi {
     private static final int MASSIMO = 6000;      // caratteri letti al massimo; il resto si legge nell'app smart-AI
@@ -46,7 +46,8 @@ final class Leggi {
         this.c = c;
         this.fine = fine;
         am = c.getSystemService(AudioManager.class);
-        fuoco = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(aa).build();
+        // GAIN_TRANSIENT, non MAY_DUCK (31/12/2026, Andrea): la musica (Spotify, lettori) si ferma mentre legge e riparte dopo.
+        fuoco = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(aa).build();
     }
 
     /** Dal filo principale. fine (se c'e') gira sul filo principale quando ha finito o si e' fermata. */

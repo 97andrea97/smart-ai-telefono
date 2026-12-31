@@ -9,7 +9,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
@@ -113,6 +115,11 @@ final class Voce {
         ToneGenerator tono = null;
         byte[] pcm = null;
         boolean cuffie = false;
+        // La musica (Spotify, lettori) va in pausa mentre registro e riparte alla fine (31/12/2026, Andrea).
+        AudioFocusRequest fuoco = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
+        try { if (am != null) am.requestAudioFocus(fuoco); } catch (RuntimeException x) { Log.w(REGISTRO, "fuoco audio negato"); }
         try {
             Tasti.statoBolla(Tasti.STATO_REGISTRA);
             if (haCuffieSco(am)) {
@@ -136,6 +143,7 @@ final class Voce {
         } finally {
             if (tono != null) tono.release();
             if (cuffie) scollegaCuffie(am);
+            try { if (am != null) am.abandonAudioFocusRequest(fuoco); } catch (RuntimeException ignorato) { }
         }
         try {
             if (annullata) {
